@@ -73,7 +73,10 @@ List<String> homebrewAssetNames(String cask, String version) {
 
 List<String> updaterAssetNames(String version) {
   final assets = {
-    for (final abi in Abi.values) ?selfUpdateAssetFor(abi, replaceable: true),
+    for (final abi in Abi.values)
+      if (selfUpdateAssetFor(abi, replaceable: true) case final asset?
+          when asset.os == ReleaseOs.android)
+        asset,
   };
   return [
     for (final asset in assets)
@@ -91,15 +94,11 @@ List<ReleaseLookup> releaseLookups(String root, String version) {
   String read(String relative) =>
       File(p.join(root, relative)).readAsStringSync();
   return [
-    for (final name in siteAssetNames(read(siteScript), version))
-      (reader: siteScript, name: name),
     for (final name in releaseNotesAssetNames(
       read(releaseNotesTemplate),
       version,
     ))
       (reader: releaseNotesTemplate, name: name),
-    for (final name in homebrewAssetNames(read(homebrewCaskTemplate), version))
-      (reader: homebrewCaskTemplate, name: name),
     for (final name in [
       ...updaterAssetNames(version),
       releaseChecksumsName(version),

@@ -87,7 +87,9 @@ void main() {
       expect(_v('v0.9.6.1'), greaterThan(_v('v0.9.6')));
       expect(_v('v0.9.6.1'), lessThan(_v('v0.9.7')));
       expect(_v('v0.9.6.1').toString(), 'v0.9.6.1');
-      expect(_v('v0.9.6.1').isPublished, isFalse);
+      expect(_v('v0.9.6.1').isPublished, isTrue);
+      expect(_v('v0.9.6.1-pre.1').isPublished, isTrue);
+      expect(_v('v0.9.6.1-rs.1').isPublished, isFalse);
     });
   });
 

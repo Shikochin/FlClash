@@ -32,7 +32,7 @@ String nightlyReleaseVersion(String base, DateTime commitDate, String commit) {
   return '$base-nightly.$day.${commit.substring(0, 7)}';
 }
 
-final _version = RegExp(r'^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$');
+final _version = RegExp(r'^\d+\.\d+\.\d+(\.\d+)?(-[0-9A-Za-z.]+)?$');
 
 String _checkedVersion(String version) {
   if (!_version.hasMatch(version)) {

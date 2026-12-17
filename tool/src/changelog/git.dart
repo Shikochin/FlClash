@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'models.dart';
 
-final _tagPattern = RegExp(r'^v(\d+)\.(\d+)\.(\d+)(?:-pre\.(\d+))?$');
+final _tagPattern = RegExp(r'^v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-pre\.(\d+))?$');
 
 const _fieldSeparator = '\u001f';
 const _recordSeparator = '\u001e';
 
-/// A release tag that matches the `vMAJOR.MINOR.PATCH[-pre.N]` contract.
+/// A release tag that matches the `vMAJOR.MINOR.PATCH[.REVISION][-pre.N]` contract.
 ///
 /// Every other tag in the repository is ignored on purpose: `backup-pre-squash-*`
 /// and similar bookkeeping tags would otherwise show up in the generated
@@ -18,6 +18,7 @@ class VersionTag implements Comparable<VersionTag> {
     required this.major,
     required this.minor,
     required this.patch,
+    this.revision = 0,
     this.pre,
   });
 
@@ -25,11 +26,13 @@ class VersionTag implements Comparable<VersionTag> {
   final int major;
   final int minor;
   final int patch;
+  final int revision;
   final int? pre;
 
   bool get isPrerelease => pre != null;
 
-  String get version => '$major.$minor.$patch';
+  String get version =>
+      revision == 0 ? '$major.$minor.$patch' : '$major.$minor.$patch.$revision';
 
   static VersionTag? tryParse(String name) {
     final match = _tagPattern.firstMatch(name.trim());
@@ -41,7 +44,8 @@ class VersionTag implements Comparable<VersionTag> {
       major: int.parse(match.group(1)!),
       minor: int.parse(match.group(2)!),
       patch: int.parse(match.group(3)!),
-      pre: match.group(4) == null ? null : int.parse(match.group(4)!),
+      revision: match.group(4) == null ? 0 : int.parse(match.group(4)!),
+      pre: match.group(5) == null ? null : int.parse(match.group(5)!),
     );
   }
 
