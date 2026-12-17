@@ -156,10 +156,10 @@ echo "version   : $current -> $version$rewritten"
 echo "tag       : $tag"
 if [[ "$mode" != "stable" ]]; then
   echo "changelog : rendered by CI from build --unreleased; nothing committed"
-  echo "publishes : GitHub prerelease with artifacts and SHA256SUMS, Telegram link"
+  echo "publishes : GitHub prerelease with Android artifacts and SHA256SUMS"
 else
   echo "changelog : CHANGELOG.md + changelog.json regenerated and committed"
-  echo "publishes : GitHub release with artifacts, SHA256SUMS, Homebrew cask, Telegram link"
+  echo "publishes : GitHub release with Android artifacts and SHA256SUMS"
 fi
 echo "push      : $([[ $do_push == 1 ]] && echo "yes, to $remote" || echo 'no (printed at the end)')"
 echo
@@ -175,6 +175,11 @@ if ((bumped)); then
   sed -i.bak "s/^version: [0-9]*\.[0-9]*\.[0-9]*/version: $version/" pubspec.yaml
   rm -f pubspec.yaml.bak
 fi
+
+# The changelog tool needs no native assets; keep dart run from compiling
+# the Core and Rust library through the build hooks on this machine.
+sed -i.bak 's/build_assets: true/build_assets: false/' pubspec.yaml
+rm -f pubspec.yaml.bak
 
 echo "--- release notes for $tag ---"
 if build_error="$(dart run tool/changelog.dart build --unreleased 2>&1 >/dev/null)"; then
@@ -228,6 +233,8 @@ if [[ "$mode" == "stable" ]]; then
   else
     dart run tool/changelog.dart verify
   fi
+  sed -i.bak 's/build_assets: false/build_assets: true/' pubspec.yaml
+  rm -f pubspec.yaml.bak
   echo
   git --no-pager diff --stat -- CHANGELOG.md changelog.json pubspec.yaml
   echo
