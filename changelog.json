@@ -6,7 +6,23 @@
       "tag": "v0.9.6.2",
       "date": "2026-12-18",
       "prerelease": false,
-      "groups": []
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "dd1035e",
+              "scope": "android",
+              "text": "Check the current eBPF permission when root mode is selected"
+            },
+            {
+              "id": "18a1eda",
+              "scope": "android",
+              "text": "Restore the Android root proxy daemon in the bundled core"
+            }
+          ]
+        }
+      ]
     },
     {
       "version": "0.9.6.1",

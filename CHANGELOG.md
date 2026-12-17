@@ -2,7 +2,10 @@
 
 ## v0.9.6.2 (2026-12-18)
 
-Internal improvements only.
+**Bug Fixes**
+
+- **android** Check the current eBPF permission when root mode is selected (dd1035e)
+- **android** Restore the Android root proxy daemon in the bundled core (18a1eda)
 
 ## v0.9.6.1 (2026-12-17)
 
