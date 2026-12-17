@@ -524,6 +524,7 @@ Map<String, dynamic> _$MitmBodyToJson(_MitmBody instance) => <String, dynamic>{
 };
 
 _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
+  rootTun: json['rootTun'] as bool? ?? false,
   enable: json['enable'] as bool,
   port: (json['port'] as num).toInt(),
   ipv6: json['ipv6'] as bool,
@@ -545,6 +546,7 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
 
 Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
     <String, dynamic>{
+      'rootTun': instance.rootTun,
       'enable': instance.enable,
       'port': instance.port,
       'ipv6': instance.ipv6,

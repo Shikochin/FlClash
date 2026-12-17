@@ -46,7 +46,7 @@ private fun createAndroidServiceSystem(): ServiceSystem = object : ServiceSystem
     override suspend fun bind(mode: ServiceMode, onLost: (String) -> Unit): ServiceBinding {
         val intent = when (mode) {
             ServiceMode.VPN -> VpnService::class.intent
-            ServiceMode.PROXY -> ProxyService::class.intent
+            ServiceMode.ROOT, ServiceMode.PROXY -> ProxyService::class.intent
         }
         return ManagedServiceBinding(intent, onLost).also { it.bind() }
     }

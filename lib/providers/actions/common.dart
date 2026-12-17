@@ -5,6 +5,7 @@ class CommonAction extends _$CommonAction {
   CoreController get _core => ref.read(coreHandlerProvider);
   StreamSubscription<TrafficSample>? _trafficSubscription;
   var _trafficFeed = TrafficFeed.off;
+  var _authorizingRoot = false;
 
   @override
   void build() {
@@ -18,6 +19,34 @@ class CommonAction extends _$CommonAction {
 
   void toggleRunning() {
     final running = !ref.read(isStartProvider);
+    final vpn = ref.read(vpnSettingProvider);
+    if (running &&
+        vpn.enable &&
+        vpn.rootTun &&
+        !ref.read(safeModeProvider) &&
+        !_authorizingRoot) {
+      unawaited(_authorizeRootAndRun());
+      return;
+    }
+    if (_authorizingRoot) return;
+    _setRunning(running);
+  }
+
+  Future<void> _authorizeRootAndRun() async {
+    _authorizingRoot = true;
+    try {
+      final context = globalState.navigatorKey.currentContext;
+      if (context == null || !context.mounted) return;
+      if (!await authorizeEbpf(context)) return;
+      if (!ref.read(isStartProvider)) _setRunning(true);
+    } catch (error) {
+      dialogs.showBanner(compactError(error), level: BannerLevel.error);
+    } finally {
+      _authorizingRoot = false;
+    }
+  }
+
+  void _setRunning(bool running) {
     if (!ref.read(safeModeProvider) && _core.androidService != null) {
       final view = ref.read(androidServiceViewProvider);
       if (running && (!view.known || view.animation == true)) return;

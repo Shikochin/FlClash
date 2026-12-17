@@ -55,5 +55,10 @@ class ProxyService : Service(), ManagedService, RunResources {
 
     override fun stopModules() = modules.stop()
 
-    override fun openTunnel(options: VpnOptions): Tunnel? = null
+    override fun openTunnel(options: VpnOptions): Tunnel? =
+        if (options.enable && options.rootTun) RootTunnel.open(this, options) else null
+
+    internal fun onTunnelLost(tunnel: Tunnel) {
+        runs.endIfAttached(tunnel)?.let(::notifyVpnRevoked)
+    }
 }

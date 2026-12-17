@@ -701,6 +701,31 @@ class ServiceStateMachineTest {
     }
 
     @Test
+    fun `root proxy does not request VPN consent and retains the tunnel options`() = runTest {
+        val host = FakeHost(backgroundScope)
+        host.vpnPermissionGranted = false
+        val machine = host.machine
+        val options = vpnOptions().copy(rootTun = true)
+        machine.sync(configuredState().copy(vpnOptions = options))
+
+        machine.startAsFlutter().await()
+        assertEquals(1, host.startCalls)
+        assertEquals(ServiceMode.ROOT, host.runtime?.options?.let(ServiceMode::of))
+        assertEquals(ServiceMode.PROXY, ServiceMode.of(options.copy(enable = false)))
+    }
+
+    @Test
+    fun `a failed root listener reports a root error instead of VPN consent`() = runTest {
+        val host = FakeHost(backgroundScope)
+        host.service.failStart = true
+        val machine = host.machine
+        machine.sync(configuredState().copy(vpnOptions = vpnOptions().copy(rootTun = true)))
+        machine.startAsFlutter().await()
+        host.assertDown()
+        assertEquals(StartFailure.ROOT_PROXY.code, machine.changes.value!!.failure)
+    }
+
+    @Test
     fun `a proxy-only start does not need the vpn permission`() = runTest {
         val host = FakeHost(backgroundScope)
         host.vpnPermissionGranted = false

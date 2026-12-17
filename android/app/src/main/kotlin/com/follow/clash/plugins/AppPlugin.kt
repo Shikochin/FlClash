@@ -15,6 +15,7 @@ import androidx.core.view.OnApplyWindowInsetsListener
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.follow.clash.SystemCaStore
+import com.follow.clash.service.RootAccess
 import com.follow.clash.VpnConsentRequest
 import com.follow.clash.common.Components
 import com.follow.clash.common.GlobalState
@@ -229,6 +230,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                     requireNotNull(call.argument<ByteArray>("der")),
                 )
             }
+            "ebpfPermission" -> reply(result) { RootAccess.status() }
+            "requestEbpfPermission" -> reply(result) { RootAccess.request(activity) }
             "hasRootAccess" -> reply(result) { SystemCaStore.hasRootAccess(GlobalState.application) }
             "removeCaCertificateWithRoot" -> reply(result) {
                 SystemCaStore.remove(
@@ -343,6 +346,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         channel.setMethodCallHandler(null)
         scope.cancel()
         permissions.cancelAll()
+        RootAccess.cancelRequest()
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
@@ -397,5 +401,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         channel.invokeMethod("exit", null)
         detachFromActivity()
         permissions.cancelAll()
+        RootAccess.cancelRequest()
     }
 }

@@ -161,6 +161,54 @@ void main() {
   Color glyphColor(WidgetTester tester, Glyph glyph) =>
       tester.widget<GlyphIcon>(find.byGlyph(glyph)).color!;
 
+  testWidgets('running label follows the service through a mode change', (
+    tester,
+  ) async {
+    container = containerWith(connected: true);
+    final view = container.read(androidServiceViewProvider.notifier);
+    void show(int seq, bool enabled, bool root) {
+      view.display(
+        ServiceObservation.fromSnapshot(1, {
+          'seq': seq,
+          'intent': seq,
+          'wanted': true,
+          'paused': false,
+          'settled': true,
+          'run': {'generation': 1, 'serial': seq},
+          'actual': {
+            'startedAt': 1234,
+            'options': {
+              'enable': enabled,
+              'rootTun': root,
+              'port': 7890,
+              'ipv6': false,
+              'dnsHijacking': false,
+              'accessControlProps': <String, dynamic>{},
+              'allowBypass': false,
+              'systemProxy': false,
+              'bypassDomain': <String>[],
+            },
+          },
+        }),
+      );
+    }
+
+    show(1, true, false);
+    await pumpCard(tester);
+    expect(find.text('Running·VPN'), findsOneWidget);
+    container
+        .read(vpnSettingProvider.notifier)
+        .update((s) => s.copyWith(rootTun: true));
+    await tester.pump();
+    expect(find.text('Running·VPN'), findsOneWidget);
+    show(2, true, true);
+    await tester.pump();
+    expect(find.text('Running·eBPF'), findsOneWidget);
+    show(3, false, false);
+    await tester.pump();
+    expect(find.text('Running·Proxy ports only'), findsOneWidget);
+  });
+
   testWidgets(
     'animation leaves semantics and time alone and replay leaves the card idle',
     (tester) async {

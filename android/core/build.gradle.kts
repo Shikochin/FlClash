@@ -212,7 +212,16 @@ abstract class CargoBuild : DefaultTask() {
             }
             val manifest = JsonSlurper().parse(dist.resolve("dist.json")) as Map<*, *>
             val published = listOf("core", "tsnet").map { dist.resolve((manifest[it] as Map<*, *>)["file"] as String) }
-            built += abi to published + target.resolve("$triple/release/libcore_jni.so")
+            val helper = temporaryDir.resolve("$abi/libflroot.so")
+            helper.parentFile.mkdirs()
+            execOperations.exec {
+                workingDir(checkout)
+                commandLine(
+                    clang, "-O2", "-Wall", "-Werror", "-fPIE", "-pie", "-Wl,-z,max-page-size=16384",
+                    "android/core/root_proxy.c", "-ldl", "-o", helper.path,
+                )
+            }
+            built += abi to published + target.resolve("$triple/release/libcore_jni.so") + helper
         }
         // Only this run's ABIs, and only their named files, so nothing from an earlier selection stays;
         // copyTo fails on a missing source where a copy spec would skip it.

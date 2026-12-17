@@ -8,6 +8,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/config/tun.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,12 +29,6 @@ class _ToggleCase {
 }
 
 final _toggleCases = <_ToggleCase>[
-  _ToggleCase(
-    'VPN',
-    const VPNItem(),
-    (c) => c.read(vpnSettingProvider).enable,
-    initial: true,
-  ),
   _ToggleCase(
     'TUN',
     const TUNItem(),
@@ -86,7 +81,11 @@ void main() {
 
   tearDown(() => container.dispose());
 
-  Future<void> pumpItem(WidgetTester tester, Widget item) async {
+  Future<void> pumpItem(
+    WidgetTester tester,
+    Widget item, {
+    bool includeNavigatorKey = true,
+  }) async {
     tester.view.physicalSize = const Size(1200, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -96,6 +95,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: TestApp(
+          includeNavigatorKey: includeNavigatorKey,
           child: HostScaffold(body: ListView(children: [item])),
         ),
       ),
@@ -122,6 +122,149 @@ void main() {
   });
 
   group('option pickers', () {
+    testWidgets('takeover mode selects exactly one backend and keeps IPv6', (
+      tester,
+    ) async {
+      const channel = MethodChannel('$packageName/app');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var requests = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'ebpfPermission') {
+          return {
+            'granted': requests > 0,
+            'explained': requests > 0,
+            'sui': true,
+          };
+        }
+        if (call.method == 'requestEbpfPermission') {
+          requests++;
+          await Future<void>.delayed(Duration.zero);
+          return true;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpItem(tester, const VpnSections());
+      final l = currentAppLocalizations;
+      final picker = find.text(l.trafficTakeoverMode);
+      Future<void> select(String label) async {
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.byType(VpnSystemProxyItem), findsOneWidget);
+      await select('eBPF');
+      expect(find.text(l.ebpfPermissionTitle), findsOneWidget);
+      expect(requests, 0);
+      await tester.tap(find.text(l.cancel));
+      await tester.pumpAndSettle();
+      expect(requests, 0);
+      expect(container.read(vpnSettingProvider).rootTun, isFalse);
+      await select('eBPF');
+      await tester.tap(find.text(l.ebpfContinue));
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      expect(find.text(l.rootTunNote(l.ebpfGranted)), findsOneWidget);
+      var vpn = container.read(vpnSettingProvider);
+      expect((vpn.enable, vpn.rootTun), (true, true));
+      expect(find.byType(VpnSystemProxyItem), findsNothing);
+      expect(find.byType(Ipv6Item), findsOneWidget);
+      expect(find.text('eBPF + TProxy'), findsNothing);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(container.read(vpnSettingProvider).ipv6, isTrue);
+      await select(l.proxyPortsOnly);
+      vpn = container.read(vpnSettingProvider);
+      expect((vpn.enable, vpn.rootTun), (false, false));
+      expect(find.byType(Ipv6Item), findsNothing);
+      await select('VPN');
+      vpn = container.read(vpnSettingProvider);
+      expect((vpn.enable, vpn.rootTun, vpn.ipv6), (true, false, true));
+      expect(find.byType(VpnSystemProxyItem), findsOneWidget);
+      await select('eBPF');
+      expect(find.text(l.ebpfPermissionTitle), findsNothing);
+      expect(requests, 1);
+      expect(container.read(vpnSettingProvider).rootTun, isTrue);
+    });
+
+    testWidgets('a refused root request leaves the previous mode selected', (
+      tester,
+    ) async {
+      const channel = MethodChannel('$packageName/app');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var requests = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'ebpfPermission') {
+          return {'granted': false, 'explained': false, 'sui': true};
+        }
+        if (call.method == 'requestEbpfPermission') {
+          requests++;
+          await Future<void>.delayed(Duration.zero);
+          return false;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await pumpItem(tester, const VpnSections(), includeNavigatorKey: false);
+      final l = currentAppLocalizations;
+
+      await tester.tap(find.text(l.trafficTakeoverMode));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('eBPF').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l.ebpfContinue));
+      await tester.pumpAndSettle();
+
+      expect(requests, 1);
+      expect(container.read(vpnSettingProvider).rootTun, isFalse);
+      expect(container.read(vpnSettingProvider).enable, isTrue);
+      expect(find.byType(VpnSystemProxyItem), findsOneWidget);
+    });
+
+    testWidgets('revoked root access offers the explanation again', (
+      tester,
+    ) async {
+      const channel = MethodChannel('$packageName/app');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var granted = true;
+      var requests = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'ebpfPermission') {
+          return {'granted': granted, 'explained': granted, 'sui': true};
+        }
+        if (call.method == 'requestEbpfPermission') {
+          requests++;
+          return true;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      container.read(vpnSettingProvider.notifier).value = const VpnProps(
+        enable: true,
+        rootTun: true,
+      );
+      await pumpItem(tester, const VpnSections());
+      final l = currentAppLocalizations;
+      expect(find.text(l.rootTunNote(l.ebpfGranted)), findsOneWidget);
+
+      granted = false;
+      final footer = tester.widget<GestureDetector>(
+        find.ancestor(
+          of: find.text(l.rootTunNote(l.ebpfGranted)),
+          matching: find.byType(GestureDetector),
+        ),
+      );
+      footer.onTap!();
+      await tester.pumpAndSettle();
+      expect(find.text(l.ebpfPermissionTitle), findsOneWidget);
+      await tester.tap(find.text(l.ebpfContinue));
+      await tester.pumpAndSettle();
+
+      expect(requests, 1);
+    });
+
     testWidgets('the interface name mode picker writes the chosen mode', (
       tester,
     ) async {
@@ -219,6 +362,8 @@ void main() {
       expect(types, contains(BypassPrivateRouteItem));
       expect(types, contains(RouteAddressItem));
       expect(tunItems(), hasLength(5));
+      expect(tunItems(root: true), hasLength(3));
+      expect(tunItems(root: true).whereType<RouteAddressItem>(), hasLength(1));
     });
 
     Widget desktopSection({bool isWindows = false}) =>

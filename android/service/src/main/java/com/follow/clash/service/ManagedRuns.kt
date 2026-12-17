@@ -62,6 +62,13 @@ class ManagedRuns(private val resources: RunResources) {
 
     fun holds(id: RunId): Boolean = current.get()?.id == id
 
+    fun endIfAttached(tunnel: Tunnel): RunId? = synchronized(lock) {
+        val run = current.get() ?: return null
+        if (run.tunnel !== tunnel || !current.compareAndSet(run, null)) return null
+        release(run)
+        run.id
+    }
+
     fun end(): RunId? {
         val run = current.getAndSet(null) ?: return null
         synchronized(lock) { release(run) }

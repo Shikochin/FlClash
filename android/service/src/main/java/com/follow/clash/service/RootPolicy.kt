@@ -1,0 +1,132 @@
+package com.follow.clash.service
+
+import com.follow.clash.common.AccessControlMode
+import com.follow.clash.service.models.VpnOptions
+import com.follow.clash.service.models.toCIDR
+
+internal class RootPolicy(
+    private val options: VpnOptions,
+    private val owner: Int,
+    resolve: (String) -> Int?,
+) {
+    private val table = 49821
+    private val priority = 11990
+    companion object {
+        private const val tailnet6 = "fd7a:115c:a1e0::/48"
+        fun listeners(options: VpnOptions) = if (options.ipv6 || tailnet6 in options.routeAddress) {
+            listOf("127.0.0.1", "::1")
+        } else listOf("127.0.0.1")
+    }
+    private val listen6 = "::1" in listeners(options)
+
+    val ranges: List<IntRange> = run {
+        val apps = options.accessControlProps
+        val allow = apps.enable && apps.mode == AccessControlMode.ACCEPT_SELECTED
+        val names = when {
+            !apps.enable -> emptyList()
+            allow -> apps.acceptList
+            else -> apps.rejectList
+        }
+        val base = owner / 100000 * 100000
+        val users = (base + 10000)..(base + 99999)
+        require(owner in users)
+        val uids = names.mapNotNull(resolve).filter { it in users && it != owner }.toSortedSet()
+        buildList {
+            if (allow) {
+                require(uids.isNotEmpty()) { "No installed applications selected for root proxy" }
+                uids.forEach { add(it..it) }
+            } else {
+                var first = users.first
+                for (skip in (uids + owner).sorted()) {
+                    if (first < skip) add(first until skip)
+                    first = skip + 1
+                }
+                if (first <= users.last) add(first..users.last)
+                if (base == 0) add(1051..1051)
+            }
+        }
+    }
+
+    fun script(helper: String, socket: String): String {
+        require(helper.matches(Regex("/[A-Za-z0-9_./=+~-]+/libflroot[.]so")))
+        require(socket.matches(Regex("[a-f0-9-]{36}")))
+        val routes = options.routeAddress.filter { options.ipv6 || !it.contains(':') || it == tailnet6 }.map { value ->
+            require(value.matches(Regex("[0-9a-fA-F:.]+/[0-9]{1,3}")))
+            val cidr = value.toCIDR()
+            val family = if (cidr.address.address.size == 4) 4 else 6
+            family to "${cidr.address.hostAddress}/${cidr.prefixLength}"
+        }.distinct()
+        require(routes.isNotEmpty()) { "No root proxy routes" }
+        val pin = "/sys/fs/bpf/flclash_${socket.replace("-", "")}"
+        val uids = ranges.joinToString(",") { "${it.first}-${it.last}" }
+        val match = "-m bpf --object-pinned $pin"
+        val mark = "0x40000000/0x40000000"
+        val changes = mutableListOf<Pair<String, String>>()
+        fun rule(tool: String, target: String) {
+            changes += "$tool -I $target" to "$tool -D $target"
+        }
+        changes += "'$helper' --pin $pin $uids" to "rm -f $pin"
+        for ((family, route) in routes) {
+            val entry = "local $route dev lo table $table"
+            changes += "ip -$family route add $entry" to "ip -$family route del $entry"
+        }
+        val protocols = listOf("tcp", "udp")
+        for (family in routes.map { it.first }.distinct()) {
+            val selector = "pref $priority fwmark $mark lookup $table"
+            changes += "ip -$family rule add $selector" to "ip -$family rule del $selector"
+            val v4 = family == 4
+            val tool = if (v4) "iptables" else "ip6tables"
+            val host = if (v4) "127.0.0.1" else "::1"
+            val mangle = "$tool -w 2 -t mangle"
+            // With tcp_fwmark_accept=1 the accepted socket inherits the incoming
+            // mark. A SYN-ACK must reach the app, not re-enter TPROXY on lo.
+            rule(mangle, "OUTPUT -o lo -p tcp -m owner --uid-owner $owner " +
+                "-m mark --mark $mark -j MARK --set-xmark 0x0/0x40000000")
+            for (protocol in protocols) {
+                rule(mangle, "PREROUTING -i lo -p $protocol -m mark --mark $mark " +
+                    "-j TPROXY --on-ip $host --on-port 15770 --tproxy-mark $mark")
+                if (v4) {
+                    rule("$tool -w 2 -t nat",
+                        "OUTPUT ! -o lo -p $protocol --dport 53 $match -j REDIRECT --to-ports 15771")
+                }
+            }
+            for (protocol in protocols) {
+                val dns = if (v4) " ! --dport 53" else ""
+                rule(mangle, "OUTPUT ! -o lo -p $protocol$dns $match -j MARK --set-xmark $mark")
+            }
+        }
+        if (!options.ipv6) {
+            // Reject before Happy Eyeballs waits for a path that the user disabled.
+            val except = if (listen6) "! -d $tailnet6 " else ""
+            rule("ip6tables -w 2 -t filter",
+                "OUTPUT ! -o lo ${except}$match -j REJECT --reject-with icmp6-port-unreachable")
+        }
+        return buildString {
+            appendLine("set -e")
+            appendLine("export PATH=/system/bin:/system/xbin")
+            for (family in 4..6 step 2) {
+                appendLine("existing=\$(ip -$family rule show)")
+                appendLine("if echo \"\$existing\" | grep -Eq '^$priority:|lookup $table( |$)'; then exit 2; fi")
+                appendLine("existing=\$(ip -$family route show table all)")
+                appendLine("if echo \"\$existing\" | grep -Eq ' table $table( |$)'; then exit 2; fi")
+            }
+            appendLine("'$helper' $socket $owner")
+            appendLine("echo BROKER")
+            appendLine("read start || exit 1")
+            appendLine("count=0")
+            appendLine("cleanup() {")
+            for (i in changes.indices.reversed()) {
+                appendLine("if [ \"\$count\" -gt $i ]; then ${changes[i].second} || :; fi")
+            }
+            appendLine("}")
+            appendLine("trap cleanup EXIT")
+            appendLine("trap 'exit 1' HUP INT TERM")
+            changes.forEachIndexed { i, (apply, _) ->
+                appendLine(apply)
+                appendLine("count=${i + 1}")
+            }
+            appendLine("echo READY")
+            appendLine("read stop || :")
+        }.also { require(it.length < 120000) { "Root proxy policy too large" } }
+    }
+}

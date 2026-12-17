@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/ebpf_permission.dart';
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/core/desktop/privilege.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/views/config/override.dart';
@@ -65,15 +67,116 @@ ConfigToggleItem _networkToggle({
   );
 }
 
-class VPNItem extends ConsumerWidget {
-  const VPNItem({super.key});
+final _takeoverMode = vpnSettingProvider.select(
+  (s) => TrafficTakeoverMode.of(enable: s.enable, rootTun: s.rootTun),
+);
+
+class TrafficTakeoverItem extends ConsumerStatefulWidget {
+  const TrafficTakeoverItem({super.key});
 
   @override
-  Widget build(BuildContext context, ref) {
-    return _vpnToggle(
-      title: (l) => 'VPN',
-      select: (state) => state.enable,
-      update: (state, value) => state.copyWith(enable: value),
+  ConsumerState<TrafficTakeoverItem> createState() =>
+      _TrafficTakeoverItemState();
+}
+
+class _TrafficTakeoverItemState extends ConsumerState<TrafficTakeoverItem> {
+  late final AppLifecycleListener _lifecycle;
+  bool? _granted;
+  bool _pending = false;
+  int _revision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_pending || ref.read(_takeoverMode) != TrafficTakeoverMode.ebpf) {
+      return;
+    }
+    if (_granted != true) setState(() => _granted = null);
+    final revision = ++_revision;
+    var granted = false;
+    try {
+      granted = (await App().ebpfPermission()).granted;
+    } catch (error) {
+      commonPrint.log(compactError(error));
+    }
+    if (mounted && revision == _revision) setState(() => _granted = granted);
+  }
+
+  Future<bool> _authorize() async {
+    final granted = await authorizeEbpf(context);
+    if (!mounted) return false;
+    if (!granted) setState(() => _granted = false);
+    return granted;
+  }
+
+  Future<void> _select(TrafficTakeoverMode mode) async {
+    if (_pending) return;
+    _pending = true;
+    _revision++;
+    final previous = ref.read(_takeoverMode);
+    try {
+      if (mode == TrafficTakeoverMode.ebpf) {
+        if (!await _authorize() ||
+            !mounted ||
+            ref.read(_takeoverMode) != previous) {
+          return;
+        }
+        setState(() => _granted = true);
+      }
+      ref
+          .read(vpnSettingProvider.notifier)
+          .update(
+            (state) => state.copyWith(
+              enable: mode != TrafficTakeoverMode.ports,
+              rootTun: mode == TrafficTakeoverMode.ebpf,
+            ),
+          );
+    } catch (error) {
+      if (mounted) {
+        dialogs.showBanner(compactError(error), level: BannerLevel.error);
+      }
+    } finally {
+      _pending = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.appLocalizations;
+    final mode = ref.watch(_takeoverMode);
+    final granted = _granted;
+    return Column(
+      children: [
+        generateSection(
+          items: [
+            ConfigOptionsItem<TrafficTakeoverMode>(
+              title: (l) => l.trafficTakeoverMode,
+              options: TrafficTakeoverMode.values,
+              textBuilder: (mode) => mode.label,
+              selector: _takeoverMode,
+              onChanged: (_, value) => unawaited(_select(value)),
+            ),
+          ],
+        ),
+        if (mode == TrafficTakeoverMode.ebpf && granted != null)
+          GestureDetector(
+            onTap: () => unawaited(_select(mode)),
+            child: ListFooter(
+              text: l.rootTunNote(granted ? l.ebpfGranted : l.ebpfDenied),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -137,10 +240,10 @@ class Ipv6Item extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    return _vpnToggle(
+    return ConfigToggleItem(
       title: (l) => 'IPv6',
-      select: (state) => state.ipv6,
-      update: (state, value) => state.copyWith(ipv6: value),
+      selector: vpnSettingProvider.select((s) => s.ipv6),
+      onChanged: _vpnWriter((state, value) => state.copyWith(ipv6: value)),
     );
   }
 }
@@ -372,27 +475,29 @@ class _NumberItem extends ConsumerWidget {
 
 // Android's VPN service starts from these rows; the desktop TUN takes the
 // same keys as overrides, so a profile's own values apply unless picked.
-List<Widget> tunItems() {
+List<Widget> tunItems({bool root = false}) {
   return [
-    _NumberItem(
-      title: (l) => 'MTU',
-      min: minTunMtu,
-      max: maxTunMtu,
-      select: (state) => state.tun.mtu,
-      update: (state, value) => state.copyWith.tun(mtu: value),
-    ),
-    ConfigOptionsItem<String>(
-      title: (l) => l.congestionController,
-      options: congestionControllers,
-      available: tunCongestionAvailable,
-      textBuilder: (value) => value,
-      selector: patchClashConfigProvider.select(
-        (state) => state.tun.congestionController,
+    if (!root) ...[
+      _NumberItem(
+        title: (l) => 'MTU',
+        min: minTunMtu,
+        max: maxTunMtu,
+        select: (state) => state.tun.mtu,
+        update: (state, value) => state.copyWith.tun(mtu: value),
       ),
-      onChanged: _tunWriter(
-        (state, value) => state.copyWith.tun(congestionController: value),
+      ConfigOptionsItem<String>(
+        title: (l) => l.congestionController,
+        options: congestionControllers,
+        available: tunCongestionAvailable,
+        textBuilder: (value) => value,
+        selector: patchClashConfigProvider.select(
+          (state) => state.tun.congestionController,
+        ),
+        onChanged: _tunWriter(
+          (state, value) => state.copyWith.tun(congestionController: value),
+        ),
       ),
-    ),
+    ],
     const BypassPrivateRouteItem(),
     const RouteAddressItem(),
     ConfigListEditItem(
@@ -425,7 +530,13 @@ class TunSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     if (!isDesktop) {
-      return generateSection(title: appLocalizations.tun, items: tunItems());
+      final mode = ref.watch(_takeoverMode);
+      if (mode == TrafficTakeoverMode.ports) return const SizedBox.shrink();
+      final root = mode == TrafficTakeoverMode.ebpf;
+      return generateSection(
+        title: root ? appLocalizations.routeAddress : appLocalizations.tun,
+        items: tunItems(root: root),
+      );
     }
     return OverrideSection(
       title: appLocalizations.tun,
@@ -495,24 +606,28 @@ class VpnSections extends ConsumerWidget {
     final authenticationEnable = ref.watch(
       networkSettingProvider.select((state) => state.authentication.enable),
     );
+    final mode = ref.watch(_takeoverMode);
     return Column(
       children: [
-        generateSection(items: const [VPNItem()]),
-        generateSection(
-          title: 'VPN',
-          items: const [
-            VpnSystemProxyItem(),
-            BypassDomainItem(),
-            AllowBypassItem(),
-            Ipv6Item(),
-            DNSHijackingItem(),
-          ],
-          footer: [
-            if (authenticationEnable)
-              appLocalizations.authenticationSystemProxyDesc,
-            appLocalizations.bypassDomainDesc,
-          ].join('\n'),
-        ),
+        const TrafficTakeoverItem(),
+        if (mode == TrafficTakeoverMode.ebpf)
+          generateSection(title: mode.label, items: const [Ipv6Item()])
+        else if (mode == TrafficTakeoverMode.vpn)
+          generateSection(
+            title: mode.label,
+            items: const [
+              VpnSystemProxyItem(),
+              BypassDomainItem(),
+              AllowBypassItem(),
+              Ipv6Item(),
+              DNSHijackingItem(),
+            ],
+            footer: [
+              if (authenticationEnable)
+                appLocalizations.authenticationSystemProxyDesc,
+              appLocalizations.bypassDomainDesc,
+            ].join('\n'),
+          ),
       ],
     );
   }

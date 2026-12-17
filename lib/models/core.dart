@@ -349,6 +349,7 @@ abstract class MitmBody with _$MitmBody {
 @freezed
 abstract class VpnOptions with _$VpnOptions {
   const factory VpnOptions({
+    @Default(false) bool rootTun,
     required bool enable,
     required int port,
     required bool ipv6,

@@ -105,6 +105,60 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @trafficTakeoverMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic takeover mode'**
+  String get trafficTakeoverMode;
+
+  /// No description provided for @proxyPortsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy ports only'**
+  String get proxyPortsOnly;
+
+  /// No description provided for @rootProxyStartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Root proxy failed to start. Check root access, kernel support and other active proxies.'**
+  String get rootProxyStartFailed;
+
+  /// No description provided for @rootTunNote.
+  ///
+  /// In en, this message translates to:
+  /// **'eBPF mode requires root access. Current status: {status}. This mode leaves the system VPN available.'**
+  String rootTunNote(String status);
+
+  /// No description provided for @ebpfGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'Granted'**
+  String get ebpfGranted;
+
+  /// No description provided for @ebpfDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Not granted'**
+  String get ebpfDenied;
+
+  /// No description provided for @ebpfPermissionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow root access for eBPF?'**
+  String get ebpfPermissionTitle;
+
+  /// No description provided for @ebpfPermissionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'FlClash needs root access to load eBPF programs, set up traffic forwarding and remove the rules when stopped. Tap Continue to request Sui permission. You can also grant su access to FlClash in KernelSU, Magisk or a similar root manager.'**
+  String get ebpfPermissionBody;
+
+  /// No description provided for @ebpfContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get ebpfContinue;
+
   /// No description provided for @rule.
   ///
   /// In en, this message translates to:
@@ -4416,7 +4470,7 @@ abstract class AppLocalizations {
   /// No description provided for @vpnConfigChangeDetected.
   ///
   /// In en, this message translates to:
-  /// **'VPN settings changed. Tap to restart'**
+  /// **'Traffic settings changed. Tap to restart'**
   String get vpnConfigChangeDetected;
 
   /// No description provided for @restart.

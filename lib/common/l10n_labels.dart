@@ -200,12 +200,21 @@ extension RecordFacetKindL10n on RecordFacetKind {
   }
 }
 
+extension TrafficTakeoverModeL10n on TrafficTakeoverMode {
+  String get label => switch (this) {
+    TrafficTakeoverMode.ports => currentAppLocalizations.proxyPortsOnly,
+    TrafficTakeoverMode.vpn => 'VPN',
+    TrafficTakeoverMode.ebpf => 'eBPF',
+  };
+}
+
 extension ServiceStartFailureL10n on ServiceStartFailure {
   String get label {
     final appLocalizations = currentAppLocalizations;
     return switch (this) {
       ServiceStartFailure.vpnPermission =>
         appLocalizations.vpnPermissionNotGranted,
+      ServiceStartFailure.rootProxy => appLocalizations.rootProxyStartFailed,
       ServiceStartFailure.service => appLocalizations.vpnServiceStartFailed,
     };
   }

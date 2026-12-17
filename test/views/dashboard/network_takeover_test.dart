@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -8,6 +9,7 @@ import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/network_takeover.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/gestures.dart' show kPressTimeout;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,6 +165,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(currentAppLocalizations.enabled), findsOneWidget);
+  });
+
+  testWidgets('turning on saved eBPF checks authorization before enabling', (
+    tester,
+  ) async {
+    const channel = MethodChannel('$packageName/app');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var granted = false;
+    var statuses = 0;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ebpfPermission') {
+        statuses++;
+        return {'granted': granted, 'explained': false, 'sui': true};
+      }
+      if (call.method == 'requestEbpfPermission') {
+        requests++;
+        granted = true;
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    container.read(vpnSettingProvider.notifier).value = const VpnProps(
+      rootTun: true,
+      enable: false,
+    );
+    await pumpCard(tester, const VpnCard());
+    final l = currentAppLocalizations;
+    expect(l.ebpfPermissionBody, contains('Sui'));
+    expect(l.ebpfPermissionBody, contains('KernelSU'));
+    expect(l.ebpfPermissionBody, contains('Magisk'));
+
+    await tester.tap(find.byType(DashboardSwitch));
+    await tester.pumpAndSettle();
+    expect(find.text(l.ebpfPermissionTitle), findsOneWidget);
+    expect(requests, 0);
+    expect(container.read(vpnSettingProvider).enable, isFalse);
+    await tester.tap(find.text(l.cancel));
+    await tester.pumpAndSettle();
+    expect(container.read(vpnSettingProvider).enable, isFalse);
+    expect(requests, 0);
+
+    await tester.tap(find.byType(DashboardSwitch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.ebpfContinue));
+    await tester.pumpAndSettle();
+    expect(requests, 1);
+    expect(container.read(vpnSettingProvider).enable, isTrue);
+
+    await tester.tap(find.byType(DashboardSwitch));
+    await tester.pumpAndSettle();
+    expect(container.read(vpnSettingProvider).enable, isFalse);
+    final statusesBefore = statuses;
+    await tester.tap(find.byType(DashboardSwitch));
+    await tester.pumpAndSettle();
+    expect(statuses, greaterThan(statusesBefore));
+    expect(requests, 1);
+    expect(find.text(l.ebpfPermissionTitle), findsNothing);
+    expect(container.read(vpnSettingProvider).enable, isTrue);
   });
 
   testWidgets('narrow tiles drop their icons together before a title is cut '

@@ -349,21 +349,31 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
   final routeAddress = ref.watch(vpnRouteAddressProvider.future);
   final modules = ref.watch(mitmModuleNetworkProvider.future);
   final tun = clashConfig.tun;
+  final root = vpnSetting.enable && vpnSetting.rootTun && !safeMode;
+  final tailnet =
+      root && ref.watch(tailscaleSettingProvider.select((s) => s.enable));
+  final routes = await routeAddress;
   return VpnOptions(
     enable: vpnSetting.enable && !safeMode,
+    rootTun: root,
     // VpnService.setHttpProxy cannot carry credentials, so an authenticated
     // mixed port is left to TUN instead of declared as the system proxy.
     systemProxy:
-        vpnSetting.systemProxy && !networkSetting.authenticated && !safeMode,
+        !vpnSetting.rootTun &&
+        vpnSetting.systemProxy &&
+        !networkSetting.authenticated &&
+        !safeMode,
     port: clashConfig.mixedPort,
     ipv6: vpnSetting.ipv6,
-    dnsHijacking: vpnSetting.dnsHijacking,
+    dnsHijacking: root || vpnSetting.dnsHijacking,
     accessControlProps: vpnSetting.accessControlProps,
-    allowBypass: vpnSetting.allowBypass,
+    allowBypass: !root && vpnSetting.allowBypass,
     bypassDomain:
         (await modules).bypassDomain?.applyTo(networkSetting.bypassDomain) ??
         networkSetting.bypassDomain,
-    routeAddress: await routeAddress,
+    routeAddress: tailnet
+        ? {...routes, '100.64.0.0/10', 'fd7a:115c:a1e0::/48'}.toList()
+        : routes,
     mtu: tun.mtu,
     congestionController: tun.congestionController,
   );
