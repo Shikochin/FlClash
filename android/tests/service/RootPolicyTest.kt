@@ -117,4 +117,20 @@ class RootPolicyTest {
             assertTrue(output.trim().endsWith("unpin"))
         }
     }
+
+    @Test
+    fun `persistent policy keeps its fifo control and removes its pid on cleanup`() {
+        val commands = policy().script(
+            "/data/app/test/lib/arm64/libflroot.so",
+            "a".repeat(36),
+            "/data/user/0/test/files/root-tproxy.fifo",
+            "/data/user/0/test/files/root-tproxy.pid",
+        )
+        assertTrue(commands.contains("exec 3<> '/data/user/0/test/files/root-tproxy.fifo'"))
+        assertTrue(commands.contains("exec >/dev/null 2>&1\nrm -f '/data/user/0/test/files/root-tproxy.pid'"))
+        assertTrue(commands.contains("echo \$\$ > '/data/user/0/test/files/root-tproxy.pid'"))
+        assertTrue(commands.contains("chown 10215 '/data/user/0/test/files/root-tproxy.pid'"))
+        assertTrue(commands.contains("while IFS= read -r action <&3; do\n  [ \"\$action\" = stop ] && break\ndone"))
+        assertFalse(commands.contains("read stop || :"))
+    }
 }

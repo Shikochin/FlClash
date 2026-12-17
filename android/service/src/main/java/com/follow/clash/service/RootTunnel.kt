@@ -23,7 +23,8 @@ import kotlin.concurrent.thread
 internal class RootTunnel private constructor(
     private val service: ProxyService,
     private val options: VpnOptions,
-    private val shell: RootJob,
+    private val shell: RootJob?,
+    private val reused: Boolean = false,
 ) : Tunnel {
     private val events = LinkedBlockingQueue<String>()
     private val exited = CountDownLatch(1)
@@ -32,6 +33,7 @@ internal class RootTunnel private constructor(
     private lateinit var descriptor: ParcelFileDescriptor
 
     private fun receive(server: LocalServerSocket) {
+        val shell = requireNotNull(shell)
         thread(name = "root-tproxy", isDaemon = true) {
             try {
                 shell.inputStream.bufferedReader().useLines { lines ->
@@ -90,6 +92,8 @@ internal class RootTunnel private constructor(
     }
 
     override fun attach() {
+        if (reused) return
+        val shell = requireNotNull(shell)
         Core.startTun(
             fd = ParcelFileDescriptor.dup(descriptor.fileDescriptor).detachFd(),
             protect = { true },
@@ -111,14 +115,32 @@ internal class RootTunnel private constructor(
 
     private fun closeShell() {
         closing.set(true)
+        if (reused) {
+            RootAccess.stopPolicy()
+            awaitPolicyStop()
+            return
+        }
+        val shell = requireNotNull(shell)
         if (this::descriptor.isInitialized) {
             runCatching { Os.shutdown(descriptor.fileDescriptor, OsConstants.SHUT_RDWR) }
             descriptor.close()
         }
         runCatching { ownerSocket?.close() }
+        RootAccess.stopPolicy()
         runCatching { shell.outputStream.close() }
+        awaitPolicyStop()
         if (this::descriptor.isInitialized && !exited.await(2, TimeUnit.SECONDS)) {
             GlobalState.log("Root TProxy cleanup still pending")
+        }
+    }
+
+    private fun awaitPolicyStop() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+        while (RootAccess.policyPid.exists() && System.nanoTime() < deadline) {
+            Thread.sleep(20)
+        }
+        if (RootAccess.policyPid.exists()) {
+            GlobalState.log("Root TProxy policy cleanup still pending")
         }
     }
 
@@ -133,6 +155,10 @@ internal class RootTunnel private constructor(
 
     companion object {
         fun open(service: ProxyService, options: VpnOptions): RootTunnel {
+            if (RootAccess.policyRunning() && RootAccess.policyControl.exists()) {
+                return RootTunnel(service, options, shell = null, reused = true)
+            }
+            RootAccess.preparePolicy()
             val socket = UUID.randomUUID().toString()
             LocalServerSocket(socket).use { server ->
                 val shell = RootAccess.start(socket, options)

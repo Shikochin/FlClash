@@ -7,11 +7,16 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import com.follow.clash.common.GlobalState
 import com.follow.clash.service.models.VpnOptions
 import com.google.gson.Gson
 import rikka.shizuku.Shizuku
 import rikka.sui.Sui
+import java.io.File
+import java.io.FileDescriptor
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
@@ -34,6 +39,8 @@ object RootAccess {
 
     private val app get() = GlobalState.application
     private val prefs get() = app.getSharedPreferences("ebpf", Context.MODE_PRIVATE)
+    internal val policyControl get() = File(app.filesDir, "root-tproxy.fifo")
+    internal val policyPid get() = File(app.filesDir, "root-tproxy.pid")
     private val requestId = AtomicInteger(4200)
     private val suiLock = Any()
     private val suProbeLock = Any()
@@ -144,6 +151,67 @@ object RootAccess {
         pending.response.complete(false)
     }
 
+    fun daemonName(): String = "flclash-root-${app.applicationInfo.uid}"
+
+    fun ensureDaemon() {
+        val name = daemonName()
+        if (suiGranted()) {
+            try {
+                service().startDaemon(name)
+                return
+            } catch (error: Exception) {
+                GlobalState.log("Sui root daemon unavailable: ${error.javaClass.simpleName}")
+                if (!suGranted()) throw error
+            }
+        }
+        check(suGranted()) { "Root permission required" }
+        val command = "exec '${helperPath()}' --daemon $name ${app.applicationInfo.uid}"
+        val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+        try {
+            process.outputStream.close()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            check(process.waitFor(10, TimeUnit.SECONDS)) { "Root daemon start timed out" }
+            check(process.exitValue() == 0) { "Root daemon unavailable: ${output.trim()}" }
+        } finally {
+            process.destroy()
+        }
+    }
+
+    fun preparePolicy() {
+        if (policyControl.exists()) policyControl.delete()
+        policyPid.delete()
+        Os.mkfifo(policyControl.path, 384)
+    }
+
+    fun stopPolicy() {
+        var descriptor: FileDescriptor? = null
+        try {
+            descriptor = Os.open(
+                policyControl.path,
+                OsConstants.O_WRONLY or OsConstants.O_NONBLOCK,
+                0,
+            )
+            Os.write(descriptor, "stop\n".toByteArray(), 0, 5)
+        } catch (_: Exception) {
+        } finally {
+            descriptor?.let { runCatching { Os.close(it) } }
+        }
+    }
+
+    fun policyPidValue(): Int? =
+        runCatching { policyPid.readText().trim().toInt() }.getOrNull()
+
+    fun policyRunning(): Boolean {
+        val pid = policyPidValue() ?: return false
+        if (pid <= 0) return false
+        return try {
+            Os.kill(pid, 0)
+            true
+        } catch (error: ErrnoException) {
+            error.errno == OsConstants.EPERM
+        }
+    }
+
     fun worker(socket: String): RootJob = start(socket, null)
 
     internal fun start(socket: String, options: VpnOptions?): RootJob {
@@ -168,8 +236,7 @@ object RootAccess {
 
     internal fun command(context: Context, socket: String, options: VpnOptions?): String {
         val info = context.applicationInfo
-        val helper = "${info.nativeLibraryDir}/libflroot.so"
-        require(helper.matches(Regex("/[A-Za-z0-9_./=+~-]+/libflroot[.]so")))
+        val helper = helperPath(context)
         require(socket.matches(Regex("[a-f0-9-]{36}")))
         if (options == null) return "exec '$helper' --worker $socket ${info.uid}"
         require(options.rootTun && options.enable)
@@ -179,7 +246,18 @@ object RootAccess {
             } catch (_: PackageManager.NameNotFoundException) {
                 null
             }
-        }.script(helper, socket)
+        }.script(
+            helper,
+            socket,
+            File(context.filesDir, "root-tproxy.fifo").path,
+            File(context.filesDir, "root-tproxy.pid").path,
+        )
+    }
+
+    private fun helperPath(context: Context = app): String {
+        val helper = "${context.applicationInfo.nativeLibraryDir}/libflroot.so"
+        require(helper.matches(Regex("/[A-Za-z0-9_./=+~-]+/libflroot[.]so")))
+        return helper
     }
 
     @Volatile private var binding: CompletableFuture<IRootProxy>? = null

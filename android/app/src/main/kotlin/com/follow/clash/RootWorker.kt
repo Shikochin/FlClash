@@ -1,56 +1,52 @@
 package com.follow.clash
 
 import android.app.Application
-import android.net.LocalServerSocket
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.ParcelFileDescriptor
 import com.follow.clash.common.GlobalState
 import com.follow.clash.service.RootAccess
 import java.io.DataOutputStream
-import java.util.UUID
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
-/** One engine for the Dart and JNI sessions. A cold start with Root selected
- * launches it separately so a suspended UI does not suspend flow processing. */
+/** Connects every app process to the root-owned Core daemon, starting it on first use. */
 internal object RootWorker {
+    @Synchronized
     fun launch(app: Application): Int? = runCatching {
-        val name = UUID.randomUUID().toString()
-        LocalServerSocket(name).use { server ->
-            val process = RootAccess.worker(name)
-            process.outputStream.close()
-            try {
-                val ready = FutureTask { process.inputStream.read() }
-                thread(name = "worker-ready", isDaemon = true) { ready.run() }
-                check(ready.get(6, TimeUnit.SECONDS) == 'W'.code) { "worker launch failed" }
-                server.accept().use { socket ->
-                    check(socket.peerCredentials.uid == 0)
-                    socket.soTimeout = 4000
-                    check(socket.inputStream.read() == 'R'.code)
-                    val packages = app.packageManager.getInstalledApplications(0)
-                        .distinctBy { it.uid }
-                        .joinToString("\n") { "${it.uid} ${it.packageName}" }.toByteArray()
-                    DataOutputStream(socket.outputStream).apply {
-                        writeInt(packages.size)
-                        write(packages)
-                        flush()
-                    }
-                    val fd = ParcelFileDescriptor.dup(socket.fileDescriptor).detachFd()
-                    thread(name = "worker-exit", isDaemon = true) {
-                        process.inputStream.use { input ->
-                            val buffer = ByteArray(4096)
-                            while (input.read(buffer) >= 0) { /* Drain native diagnostics. */ }
-                        }
-                        GlobalState.log("Concord worker stopped")
-                    }
-                    RootAccess.record(process.backend, true)
-                    GlobalState.log("Standalone Concord worker ready")
-                    fd
-                }
-            } catch (e: Exception) {
-                process.destroy()
-                throw e
+        val name = RootAccess.daemonName()
+        val packages = app.packageManager.getInstalledApplications(0)
+            .distinctBy { it.uid }
+            .joinToString("\n") { "${it.uid} ${it.packageName}" }.toByteArray()
+        var fd = connect(name, packages)
+        if (fd == null) {
+            RootAccess.ensureDaemon()
+            repeat(50) {
+                if (fd != null) return@repeat
+                Thread.sleep(100)
+                fd = connect(name, packages)
             }
         }
-    }.onFailure { GlobalState.log("Standalone core unavailable: $it") }.getOrNull()
+        checkNotNull(fd) { "Root daemon unavailable" }
+    }.onFailure { GlobalState.log("Root daemon unavailable: $it") }.getOrNull()
+
+    private fun connect(name: String, packages: ByteArray): Int? {
+        val socket = LocalSocket()
+        return try {
+            socket.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT))
+            check(socket.peerCredentials.uid == 0) { "Root daemon has the wrong owner" }
+            socket.soTimeout = 2000
+            check(socket.inputStream.read() == 'R'.code) { "Root daemon handshake failed" }
+            DataOutputStream(socket.outputStream).apply {
+                writeInt(packages.size)
+                write(packages)
+                flush()
+            }
+            socket.soTimeout = 0
+            val duplicate = ParcelFileDescriptor.dup(socket.fileDescriptor)
+            socket.close()
+            duplicate.detachFd()
+        } catch (_: Exception) {
+            runCatching { socket.close() }
+            null
+        }
+    }
 }

@@ -130,7 +130,7 @@ static int prepare(int fd, const struct request *req, uid_t owner) {
     struct stat st;
     struct sockaddr_storage addr;
     socklen_t size = sizeof(addr);
-    if (fstat(fd, &st) || !S_ISSOCK(st.st_mode) || st.st_uid != owner) return EACCES;
+    if (fstat(fd, &st) || !S_ISSOCK(st.st_mode) || (st.st_uid != owner && st.st_uid != 0)) return EACCES;
     if (getsockname(fd, (struct sockaddr *)&addr, &size)) return errno;
     int protocol;
     socklen_t len = sizeof(protocol);
@@ -204,9 +204,77 @@ static int worker(int sock, uid_t uid) {
     return run(sock);
 }
 
+static int run_daemon(const char *name, const char *owner_arg) {
+    char *end;
+    errno = 0;
+    unsigned long parsed = strtoul(owner_arg, &end, 10);
+    if (errno || *owner_arg == 0 || *end != 0 || parsed % 100000 < 10000 ||
+        parsed % 100000 >= 99000 || strlen(name) == 0 ||
+        strlen(name) >= sizeof(((struct sockaddr_un *)0)->sun_path) - 1) return 1;
+    uid_t owner = (uid_t)parsed;
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    size_t len = strlen(name);
+    memcpy(addr.sun_path + 1, name, len);
+    int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (sock < 0) return fail("daemon socket");
+    if (bind(sock, (struct sockaddr *)&addr, offsetof(struct sockaddr_un, sun_path) + 1 + len)) {
+        int code = errno == EADDRINUSE ? 0 : 1;
+        if (code) perror("daemon bind");
+        close(sock);
+        return code;
+    }
+    if (listen(sock, 4)) return fail("daemon listen");
+    int ready[2];
+    if (pipe2(ready, O_CLOEXEC)) return fail("daemon pipe");
+    pid_t first = fork();
+    if (first < 0) return fail("daemon fork");
+    if (first > 0) {
+        close(ready[1]);
+        close(sock);
+        char status = 0;
+        ssize_t count = read(ready[0], &status, 1);
+        close(ready[0]);
+        return count == 1 && status == 1 ? 0 : 1;
+    }
+    close(ready[0]);
+    if (setsid() < 0) _exit(1);
+    pid_t second = fork();
+    if (second < 0) _exit(1);
+    if (second > 0) {
+        char status = 1;
+        ssize_t ignored = write(ready[1], &status, 1);
+        (void)ignored;
+        close(ready[1]);
+        _exit(0);
+    }
+    close(ready[1]);
+    int nullfd = open("/dev/null", O_RDWR);
+    if (nullfd >= 0) {
+        dup2(nullfd, STDIN_FILENO);
+        dup2(nullfd, STDOUT_FILENO);
+        dup2(nullfd, STDERR_FILENO);
+        if (nullfd > STDERR_FILENO) close(nullfd);
+    }
+    prctl(PR_SET_NAME, "flclash-root", 0, 0, 0);
+    char path[PATH_MAX];
+    ssize_t count = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if (count <= 0 || count >= (ssize_t)sizeof(path) - 1) _exit(1);
+    path[count] = 0;
+    char *slash = strrchr(path, '/');
+    if (!slash || (slash - path) + (ssize_t)sizeof("/libconcord.so") > (ssize_t)sizeof(path)) _exit(1);
+    strcpy(slash, "/libconcord.so");
+    void *core = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!core) _exit(1);
+    int (*run)(int, uid_t) = dlsym(core, "concord_daemon");
+    if (!run) _exit(1);
+    return run(sock, owner);
+}
+
 int main(int argc, char **argv) {
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--pin"))
         return pin_filter(argv[2], argv[3]);
+    if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--daemon"))
+        return run_daemon(argv[2], argv[3]);
     int standalone = argc == 4 && !strcmp(argv[1], "--worker");
     if (standalone) { argv++; argc--; }
     struct sockaddr_un addr = {.sun_family = AF_UNIX};

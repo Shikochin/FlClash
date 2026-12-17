@@ -47,9 +47,18 @@ internal class RootPolicy(
         }
     }
 
-    fun script(helper: String, socket: String): String {
+    fun script(
+        helper: String,
+        socket: String,
+        controlPath: String? = null,
+        pidPath: String? = null,
+    ): String {
         require(helper.matches(Regex("/[A-Za-z0-9_./=+~-]+/libflroot[.]so")))
         require(socket.matches(Regex("[a-f0-9-]{36}")))
+        if (controlPath != null) {
+            require(pidPath != null && controlPath.matches(Regex("/[A-Za-z0-9_./-]+")))
+            require(pidPath.matches(Regex("/[A-Za-z0-9_./-]+")))
+        }
         val routes = options.routeAddress.filter { options.ipv6 || !it.contains(':') || it == tailnet6 }.map { value ->
             require(value.matches(Regex("[0-9a-fA-F:.]+/[0-9]{1,3}")))
             val cidr = value.toCIDR()
@@ -104,6 +113,7 @@ internal class RootPolicy(
         return buildString {
             appendLine("set -e")
             appendLine("export PATH=/system/bin:/system/xbin")
+            if (controlPath != null) appendLine("exec 3<> '$controlPath'")
             for (family in 4..6 step 2) {
                 appendLine("existing=\$(ip -$family rule show)")
                 appendLine("if echo \"\$existing\" | grep -Eq '^$priority:|lookup $table( |$)'; then exit 2; fi")
@@ -115,6 +125,10 @@ internal class RootPolicy(
             appendLine("read start || exit 1")
             appendLine("count=0")
             appendLine("cleanup() {")
+            if (pidPath != null) {
+                appendLine("exec >/dev/null 2>&1")
+                appendLine("rm -f '$pidPath'")
+            }
             for (i in changes.indices.reversed()) {
                 appendLine("if [ \"\$count\" -gt $i ]; then ${changes[i].second} || :; fi")
             }
@@ -125,8 +139,19 @@ internal class RootPolicy(
                 appendLine(apply)
                 appendLine("count=${i + 1}")
             }
+            if (pidPath != null) {
+                appendLine("echo \$\$ > '$pidPath'")
+                appendLine("chown $owner '$pidPath'")
+                appendLine("chmod 600 '$pidPath'")
+            }
             appendLine("echo READY")
-            appendLine("read stop || :")
+            if (controlPath != null) {
+                appendLine("while IFS= read -r action <&3; do")
+                appendLine("  [ \"\$action\" = stop ] && break")
+                appendLine("done")
+            } else {
+                appendLine("read stop || :")
+            }
         }.also { require(it.length < 120000) { "Root proxy policy too large" } }
     }
 }
