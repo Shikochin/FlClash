@@ -25,8 +25,10 @@ CI takes the app version from the tag and the build number from the clock,
 so neither mode writes a build number into pubspec.yaml.
 
 Options:
-  --version X.Y.Z    Target app version. Defaults to the pubspec version,
-                     bumping the patch when that version is already tagged.
+  --version X.Y.Z[.R]
+                     Target app version; a four-part fork revision is
+                     allowed. Defaults to the pubspec version, bumping the
+                     patch when that version is already tagged.
   --rebuild          With pre: tag vX.Y.Z-pre.N+M, rebuilding the newest
                      prerelease N instead of starting N+1.
   --push             Push the branch and the tag once the local steps pass.
@@ -84,8 +86,8 @@ done
   exit 64
 }
 
-if [[ -n "$want_version" && ! "$want_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  die "--version must look like 0.8.97, got: $want_version"
+if [[ -n "$want_version" && ! "$want_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+  die "--version must look like 0.9.6.2, got: $want_version"
 fi
 
 pubspec_version() {
@@ -120,7 +122,9 @@ fi
 git rev-parse -q --verify "refs/tags/v$version" >/dev/null &&
   die "v$version is already tagged; pass --version with the next one"
 
-if [[ "$version" != "$current" ]]; then
+# pubspec keeps the three-part base; a four-part fork revision lives only in
+# the tag, so it never rewrites pubspec.
+if [[ "$version" != "$current" && "$version" != "$current".* ]]; then
   bumped=1
 fi
 
