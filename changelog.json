@@ -2,6 +2,31 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.6.2",
+      "tag": "v0.9.6.2",
+      "date": "2026-12-18",
+      "prerelease": false,
+      "groups": []
+    },
+    {
+      "version": "0.9.6.1",
+      "tag": "v0.9.6.1",
+      "date": "2026-12-17",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "9b60bcd",
+              "scope": "android",
+              "text": "Add eBPF transparent proxy (#1)"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.6",
       "tag": "v0.9.6",
       "date": "2026-12-15",

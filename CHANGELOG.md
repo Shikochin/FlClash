@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.6.2 (2026-12-18)
+
+Internal improvements only.
+
+## v0.9.6.1 (2026-12-17)
+
+**Features**
+
+- **android** Add eBPF transparent proxy (#1) (9b60bcd)
+
 ## v0.9.6 (2026-12-15)
 
 **Breaking Changes**
