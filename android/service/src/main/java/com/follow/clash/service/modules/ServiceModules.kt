@@ -15,14 +15,16 @@ internal interface ServiceModule {
 internal class ServiceModules(private val service: Service) {
     private var scope: CoroutineScope? = null
     private var modules = emptyList<ServiceModule>()
+    private var notifications: NotificationModule? = null
 
     @Synchronized
     fun start() {
         if (scope != null) return
 
         val nextScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val notification = NotificationModule(service, nextScope)
         val nextModules = listOf(
-            NotificationModule(service, nextScope),
+            notification,
             MemoryPressureModule(service, nextScope),
         )
         val startedModules = mutableListOf<ServiceModule>()
@@ -34,6 +36,7 @@ internal class ServiceModules(private val service: Service) {
             }
             scope = nextScope
             modules = nextModules
+            notifications = notification
         } catch (error: Throwable) {
             nextScope.cancel()
             startedModules.asReversed().forEach { module ->
@@ -44,11 +47,22 @@ internal class ServiceModules(private val service: Service) {
     }
 
     @Synchronized
+    fun foreground() {
+        val notification = notifications
+        if (scope == null || notification == null) {
+            start()
+            return
+        }
+        notification.foreground()
+    }
+
+    @Synchronized
     fun stop() {
         val currentScope = scope ?: return
         val currentModules = modules
         scope = null
         modules = emptyList()
+        notifications = null
 
         currentScope.cancel()
         currentModules.asReversed().forEach { module ->

@@ -52,7 +52,7 @@ internal class NotificationModule(
 ) : ServiceModule {
     override fun start() {
         service.ensureNotificationChannel()
-        update(ServiceConfig.notificationParams.value.extended(idleSpeedText))
+        foreground()
         scope.launch {
             // Some ROMs, vivo's among them, drop updates posted behind the
             // keyguard, so unlocking restarts the loop to post once more.
@@ -77,6 +77,10 @@ internal class NotificationModule(
                     .collect(::update)
             }
         }
+    }
+
+    fun foreground() {
+        update(ServiceConfig.notificationParams.value.extended(idleSpeedText))
     }
 
     private fun isScreenOn() =
