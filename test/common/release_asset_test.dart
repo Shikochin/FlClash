@@ -123,7 +123,12 @@ void main() {
 
   test('names a four-part fork version', () {
     expect(
-      name(ReleaseOs.android, ReleaseArch.arm64, 'apk', version: '0.9.6.1'),
+      releaseAssetName(
+        version: '0.9.6.1',
+        os: ReleaseOs.android,
+        arch: ReleaseArch.arm64,
+        extension: 'apk',
+      ),
       'FlClash-0.9.6.1-android-arm64.apk',
     );
     expect(namesReleaseFiles('v0.9.6.1'), isTrue);
