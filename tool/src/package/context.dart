@@ -31,7 +31,7 @@ class PackageContext {
   final String description;
   final String outputDirectory;
 
-  String get buildName => pubspecVersion.split('+').first;
+  String get buildName => version.split('-').first;
 
   String get buildNumber => pubspecVersion.split('+').last;
 

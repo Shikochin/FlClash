@@ -121,6 +121,16 @@ void main() {
     expect(releaseVersionOfTag('v0.9.4-pre.1+2'), '0.9.4-pre.1.2');
   });
 
+  test('names a four-part fork version', () {
+    expect(
+      name(ReleaseOs.android, ReleaseArch.arm64, 'apk', version: '0.9.6.1'),
+      'FlClash-0.9.6.1-android-arm64.apk',
+    );
+    expect(namesReleaseFiles('v0.9.6.1'), isTrue);
+    expect(namesReleaseFiles('v0.9.6.1-pre.1'), isTrue);
+    expect(updateChecksumsName('v0.9.6.1'), 'FlClash-0.9.6.1-SHA256SUMS');
+  });
+
   test('the checksum file is named by version', () {
     expect(
       releaseChecksumsName('0.9.4-pre.2'),

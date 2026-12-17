@@ -70,8 +70,8 @@ class AboutView extends ConsumerWidget {
         _buildLinkItem(
           leading: buildLeading(AppGlyphs.cpu),
           title: appLocalizations.core,
-          url: 'https://github.com/concord-net/concord',
-          label: 'github.com/concord-net/concord',
+          url: 'https://github.com/Shikochin/concord',
+          label: 'github.com/Shikochin/concord',
         ),
         _buildLinkItem(
           leading: buildLeading(AppGlyphs.layers),
