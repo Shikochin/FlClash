@@ -21,6 +21,9 @@ class SystemAction extends _$SystemAction {
     return await app?.getChinaPackageNames() ?? [];
   }
 
+  Future<bool> isEbpfGranted() async =>
+      (await app?.ebpfPermission())?.granted ?? false;
+
   Future<bool> isInstalledAppsPermissionGranted() async {
     return await app?.isInstalledAppsPermissionGranted() ?? true;
   }

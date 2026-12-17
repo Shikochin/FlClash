@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/ebpf_permission.dart';
+import 'package:fl_clash/providers/ebpf_permission.dart';
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/core/desktop/privilege.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/app.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/views/config/override.dart';
@@ -106,7 +106,7 @@ class _TrafficTakeoverItemState extends ConsumerState<TrafficTakeoverItem> {
     final revision = ++_revision;
     var granted = false;
     try {
-      granted = (await App().ebpfPermission()).granted;
+      granted = await ref.read(systemActionProvider.notifier).isEbpfGranted();
     } catch (error) {
       commonPrint.log(compactError(error));
     }

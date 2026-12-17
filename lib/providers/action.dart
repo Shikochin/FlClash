@@ -12,7 +12,7 @@ import 'package:fl_clash/models/custom_profile_issues.dart';
 import 'package:fl_clash/models/custom_proxy_names.dart';
 import 'package:fl_clash/providers/app_data.dart';
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/ebpf_permission.dart';
+import 'package:fl_clash/providers/ebpf_permission.dart';
 import 'package:fl_clash/common/macos_update.dart';
 import 'package:fl_clash/common/mitm_module_file.dart';
 import 'package:fl_clash/common/release_asset.dart';

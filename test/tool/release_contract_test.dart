@@ -16,46 +16,39 @@ const _version = '0.9.5';
 String _read(String relative) =>
     File(p.join(Directory.current.path, relative)).readAsStringSync();
 
-/// Packages every row of the release matrix in build.yaml the way CI does,
-/// with each file holding its own name, and merges them into [directory].
 Future<void> _writeRelease(String directory) async {
   final workflow = loadYaml(_read('.github/workflows/build.yaml')) as YamlMap;
-  final rows =
-      (((workflow['jobs'] as YamlMap)['build'] as YamlMap)['strategy']
-              as YamlMap)['matrix']['include']
-          as YamlList;
+  final build = workflow['jobs']['build'] as YamlMap;
+  final commands = (build['steps'] as YamlList)
+      .map((step) => step['run'])
+      .whereType<String>();
+  expect(commands, contains(startsWith('dart tool/package.dart android ')));
   final entries = <ManifestEntry>[];
-  for (final row in rows.cast<YamlMap>()) {
-    final os = ReleaseOs.values.byName(row['platform'] as String);
-    final context = PackageContext(
-      root: Directory.current.path,
-      os: os,
-      arch: os == ReleaseOs.android
-          ? ReleaseArch.universal
-          : ReleaseArch.values.byName(row['arch'] as String),
-      version: _version,
-      channel: 'stable',
-      commit: 'c' * 40,
-      pubspecVersion: '$_version+1',
-      description: '',
-      outputDirectory: directory,
+  const os = ReleaseOs.android;
+  final context = PackageContext(
+    root: Directory.current.path,
+    os: os,
+    arch: ReleaseArch.universal,
+    version: _version,
+    channel: 'stable',
+    commit: 'c' * 40,
+    pubspecVersion: '$_version+1',
+    description: '',
+    outputDirectory: directory,
+  );
+  for (final target in package.defaultTargets[os]!) {
+    final plan = package.planTarget(
+      context,
+      target,
+      androidArches: const [
+        ReleaseArch.arm64,
+        ReleaseArch.armv7,
+        ReleaseArch.amd64,
+      ],
     );
-    for (final target in package.defaultTargets[os]!) {
-      final plan = package.planTarget(
-        context,
-        target,
-        androidArches: const [
-          ReleaseArch.arm64,
-          ReleaseArch.armv7,
-          ReleaseArch.amd64,
-        ],
-      );
-      for (final artifact in plan.artifacts) {
-        File(
-          context.outputPath(artifact.name),
-        ).writeAsStringSync(artifact.name);
-        entries.add(await describeArtifact(context, artifact));
-      }
+    for (final artifact in plan.artifacts) {
+      File(context.outputPath(artifact.name)).writeAsStringSync(artifact.name);
+      entries.add(await describeArtifact(context, artifact));
     }
   }
   writeManifest(directory, entries);
@@ -128,7 +121,7 @@ void main() {
     );
   });
 
-  group('a release built by the CI matrix', () {
+  group('an Android release', () {
     late Directory temp;
 
     setUp(() => temp = Directory.systemTemp.createTempSync('release_contract'));
