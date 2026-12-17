@@ -2,7 +2,9 @@ import 'dart:io';
 
 import 'models.dart';
 
-final _tagPattern = RegExp(r'^v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-pre\.(\d+))?$');
+final _tagPattern = RegExp(
+  r'^v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-pre\.(\d+))?$',
+);
 
 const _fieldSeparator = '\u001f';
 const _recordSeparator = '\u001e';

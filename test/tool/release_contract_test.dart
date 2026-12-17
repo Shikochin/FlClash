@@ -142,9 +142,7 @@ void main() {
 
     test('names each reader of a missing file', () async {
       await _writeRelease(temp.path);
-      File(
-        p.join(temp.path, 'FlClash-0.9.5-android-arm64.apk'),
-      ).deleteSync();
+      File(p.join(temp.path, 'FlClash-0.9.5-android-arm64.apk')).deleteSync();
 
       const missing = 'FlClash-0.9.5-android-arm64.apk, which is missing';
       expect(releaseContractFailures(Directory.current.path, temp.path), [

@@ -24,7 +24,9 @@ String pubspecDescriptionOf(String root) {
 String checkReleaseTag(String tag) {
   if (!tag.startsWith('v') ||
       ReleaseVersion.tryParse(tag)?.isPublished != true) {
-    throw PackageError('tag $tag is neither vX.Y.Z[.R] nor vX.Y.Z[.R]-pre.N[+M]');
+    throw PackageError(
+      'tag $tag is neither vX.Y.Z[.R] nor vX.Y.Z[.R]-pre.N[+M]',
+    );
   }
   return tag;
 }
