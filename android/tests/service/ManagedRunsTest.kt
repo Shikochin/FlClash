@@ -29,6 +29,7 @@ private val options = VpnOptions(
 
 private class Resources : RunResources {
     val events = mutableListOf<String>()
+    lateinit var tunnel: Tunnel
     var failAttach = false
     var duringOpen: () -> Unit = {}
 
@@ -42,7 +43,7 @@ private class Resources : RunResources {
 
     override fun openTunnel(options: VpnOptions): Tunnel {
         duringOpen()
-        return object : Tunnel {
+        tunnel = object : Tunnel {
             override fun attach() {
                 events += "attach"
                 check(!failAttach) { "the core is not running" }
@@ -56,6 +57,7 @@ private class Resources : RunResources {
                 events += "detach"
             }
         }
+        return tunnel
     }
 }
 
@@ -74,6 +76,17 @@ class ManagedRunsTest {
 
         assertTrue(error is IllegalStateException)
         assertEquals(listOf("modules up", "attach", "modules down", "detach"), resources.events)
+        assertNull(runs.end())
+    }
+
+    @Test
+    fun `late root helper death cannot stop a newer tunnel`() {
+        start(1)
+        val old = resources.tunnel
+        start(2)
+        assertNull(runs.endIfAttached(old))
+        assertTrue(runs.holds(RunId(1, 2)))
+        assertEquals(RunId(1, 2), runs.endIfAttached(resources.tunnel))
         assertNull(runs.end())
     }
 

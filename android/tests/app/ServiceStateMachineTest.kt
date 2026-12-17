@@ -373,6 +373,8 @@ private class FakeHost(
         onLost = { stillBound, release -> machine.handleBindingLost(stillBound, release) },
     )
     override val homeDirPath = "/data/user/0/com.follow.clash/files"
+    var detachedSince: Long? = null
+    override fun rootActiveSince() = detachedSince
     override val sdkInt = 34
 
     val runtime: ServiceRuntime?
@@ -698,6 +700,31 @@ class ServiceStateMachineTest {
         machine.startAsFlutter().await()
         host.assertDown()
         assertTrue(host.toasts.contains(VPN_PERMISSION_MESSAGE))
+    }
+
+    @Test
+    fun `root proxy does not request VPN consent and retains the tunnel options`() = runTest {
+        val host = FakeHost(backgroundScope)
+        host.vpnPermissionGranted = false
+        val machine = host.machine
+        val options = vpnOptions().copy(rootTun = true)
+        machine.sync(configuredState().copy(vpnOptions = options))
+
+        machine.startAsFlutter().await()
+        assertEquals(1, host.startCalls)
+        assertEquals(ServiceMode.ROOT, host.runtime?.options?.let(ServiceMode::of))
+        assertEquals(ServiceMode.PROXY, ServiceMode.of(options.copy(enable = false)))
+    }
+
+    @Test
+    fun `a failed root listener reports a root error instead of VPN consent`() = runTest {
+        val host = FakeHost(backgroundScope)
+        host.service.failStart = true
+        val machine = host.machine
+        machine.sync(configuredState().copy(vpnOptions = vpnOptions().copy(rootTun = true)))
+        machine.startAsFlutter().await()
+        host.assertDown()
+        assertEquals(StartFailure.ROOT_PROXY.code, machine.changes.value!!.failure)
     }
 
     @Test
@@ -2824,6 +2851,21 @@ class ServiceStateMachineTest {
             assertNull(stopped.await())
             if (fails) host.assertDown() else assertEquals(1, host.service.tunnelsHeld)
         }
+    }
+
+    @Test
+    fun `a detached root policy restores without autoRun and keeps its start time`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val wire = usageChannel(host)
+        host.detachedSince = 12345678L
+        assertEquals(host.detachedSince, wire.command("restore", 1).await())
+        wire.command("start", 1, options = vpnOptions().copy(rootTun = true)).await()
+        testScheduler.runCurrent()
+        assertEquals(host.detachedSince, host.runtime?.startedAtMillis)
+        host.machine.handleStopAction().await()
+        host.detachedSince = null
+        assertNull(wire.command("restore", 2).await())
+        host.assertDown()
     }
 
     @Test

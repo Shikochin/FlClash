@@ -192,6 +192,17 @@ enum NavigationItemMode { mobile, desktop, more, moreFull }
 
 enum ProxiesSortType { none, delay, name }
 
+enum TrafficTakeoverMode {
+  ports,
+  vpn,
+  ebpf;
+
+  static TrafficTakeoverMode of({required bool enable, required bool rootTun}) {
+    if (!enable) return ports;
+    return rootTun ? ebpf : vpn;
+  }
+}
+
 enum AccessControlMode { acceptSelected, rejectSelected }
 
 enum AccessSortType { none, name, time }
@@ -1166,6 +1177,7 @@ enum UpdatingScope { core, local }
 /// sends with its stopped report.
 enum ServiceStartFailure {
   vpnPermission('vpn_permission'),
+  rootProxy('root_proxy'),
   service('service');
 
   final String code;

@@ -1,11 +1,23 @@
 package com.follow.clash.core.mobile
 
+import android.system.Os
 import com.follow.clash.core.FrameReceiver
 import com.follow.clash.core.PlatformHost
 
+object WorkerLoader {
+    @Volatile
+    var launch: (() -> Int?)? = null
+}
+
 object Mobile {
     init {
-        System.loadLibrary("core_jni")
+        val fd = WorkerLoader.launch?.invoke()
+        if (fd != null) Os.setenv("FLCLASH_CORE_FD", fd.toString(), true)
+        try {
+            System.loadLibrary("core_jni")
+        } finally {
+            if (fd != null) Os.unsetenv("FLCLASH_CORE_FD")
+        }
     }
 
     fun touch() {}

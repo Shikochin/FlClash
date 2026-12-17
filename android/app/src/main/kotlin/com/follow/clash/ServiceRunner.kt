@@ -8,10 +8,15 @@ import kotlin.random.Random
 internal enum class ServiceMode {
     VPN,
     PROXY,
+    ROOT,
     ;
 
     companion object {
-        fun of(options: VpnOptions): ServiceMode = if (options.enable) VPN else PROXY
+        fun of(options: VpnOptions): ServiceMode = when {
+            !options.enable -> PROXY
+            options.rootTun -> ROOT
+            else -> VPN
+        }
     }
 }
 

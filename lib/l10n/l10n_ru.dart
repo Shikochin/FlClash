@@ -9,6 +9,37 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get trafficTakeoverMode => 'Режим перехвата трафика';
+
+  @override
+  String get proxyPortsOnly => 'Только порты прокси';
+
+  @override
+  String get rootProxyStartFailed =>
+      'Не удалось запустить root-прокси. Проверьте права root, поддержку ядра и другие активные прокси.';
+
+  @override
+  String rootTunNote(String status) {
+    return 'Для режима eBPF нужны права root. Сейчас: $status. Системный VPN остаётся свободным.';
+  }
+
+  @override
+  String get ebpfGranted => 'Права предоставлены';
+
+  @override
+  String get ebpfDenied => 'Права не предоставлены';
+
+  @override
+  String get ebpfPermissionTitle => 'Предоставить права root для eBPF?';
+
+  @override
+  String get ebpfPermissionBody =>
+      'FlClash нужны права root для загрузки eBPF, настройки перенаправления трафика и удаления правил при остановке. Нажмите «Продолжить», чтобы запросить права root через Sui. Вы также можете выдать FlClash права su в KernelSU, Magisk или другом менеджере root.';
+
+  @override
+  String get ebpfContinue => 'Продолжить';
+
+  @override
   String get rule => 'Правило';
 
   @override
@@ -2383,7 +2414,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get vpnConfigChangeDetected =>
-      'Настройки VPN изменены. Нажмите, чтобы перезапустить';
+      'Настройки трафика изменены. Нажмите для перезапуска';
 
   @override
   String get restart => 'Перезапустить';

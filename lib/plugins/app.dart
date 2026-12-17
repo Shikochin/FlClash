@@ -272,6 +272,20 @@ class App extends AppIconSource {
     };
   }
 
+  Future<({bool granted, bool explained, bool sui})> ebpfPermission() async {
+    final status = await methodChannel.invokeMapMethod<String, bool>(
+      'ebpfPermission',
+    );
+    return (
+      granted: status?['granted'] == true,
+      explained: status?['explained'] == true,
+      sui: status?['sui'] == true,
+    );
+  }
+
+  Future<bool> requestEbpfPermission() async =>
+      await methodChannel.invokeMethod<bool>('requestEbpfPermission') ?? false;
+
   Future<bool> hasRootAccess() async {
     return await methodChannel.invokeMethod<bool>('hasRootAccess') ?? false;
   }

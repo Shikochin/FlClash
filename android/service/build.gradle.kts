@@ -5,6 +5,7 @@ plugins {
 }
 
 android {
+    buildFeatures { aidl = true }
     namespace = "com.follow.clash.service"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
@@ -31,6 +32,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("dev.rikka.shizuku:api:13.1.5")
     implementation(project(":core"))
     implementation(project(":common"))
     implementation(libs.gson)

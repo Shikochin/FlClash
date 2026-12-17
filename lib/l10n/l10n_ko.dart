@@ -9,6 +9,37 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
+  String get trafficTakeoverMode => '트래픽 처리 모드';
+
+  @override
+  String get proxyPortsOnly => '프록시 포트만';
+
+  @override
+  String get rootProxyStartFailed =>
+      'Root 프록시를 시작할 수 없습니다. Root 권한, 커널 지원 및 다른 프록시를 확인하세요.';
+
+  @override
+  String rootTunNote(String status) {
+    return 'eBPF 모드에는 Root 권한이 필요합니다. 현재 상태: $status. 시스템 VPN을 사용하지 않습니다.';
+  }
+
+  @override
+  String get ebpfGranted => '허용됨';
+
+  @override
+  String get ebpfDenied => '허용되지 않음';
+
+  @override
+  String get ebpfPermissionTitle => 'eBPF에 Root 권한을 허용할까요?';
+
+  @override
+  String get ebpfPermissionBody =>
+      'FlClash는 eBPF 프로그램을 로드하고 트래픽 전달 규칙을 설정한 뒤 중지 시 삭제하기 위해 Root 권한이 필요합니다. 계속을 누르면 Sui로 Root 권한을 요청합니다. KernelSU / Magisk 같은 Root 관리자에서 FlClash에 su 권한을 부여할 수도 있습니다.';
+
+  @override
+  String get ebpfContinue => '계속';
+
+  @override
   String get rule => '규칙';
 
   @override
@@ -2334,7 +2365,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get turnOff => '끄기';
 
   @override
-  String get vpnConfigChangeDetected => 'VPN 관련 구성이 변경되었습니다. 눌러서 재시작';
+  String get vpnConfigChangeDetected => '트래픽 설정이 변경되었습니다. 탭하여 다시 시작하세요';
 
   @override
   String get restart => '다시 시작';

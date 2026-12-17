@@ -906,6 +906,31 @@ void main() {
     expect(container.read(proxyStateProvider).isStart, isFalse);
   });
 
+  test(
+    'root proxy includes the built-in tailnet despite private route bypass',
+    () async {
+      container
+          .read(vpnSettingProvider.notifier)
+          .update((s) => s.copyWith(rootTun: true, ipv6: false));
+      container
+          .read(networkSettingProvider.notifier)
+          .update((s) => s.copyWith(bypassPrivateRoute: true));
+      container
+          .read(tailscaleSettingProvider.notifier)
+          .update((s) => s.copyWith(enable: true));
+      final options = await container.read(vpnOptionsProvider.future);
+      expect(options.effective.rootTun, isTrue);
+      expect(options.systemProxy, isFalse);
+      expect(options.ipv6, isFalse);
+      expect(options.dnsHijacking, isTrue);
+      expect(
+        options.routeAddress,
+        containsAll(['100.64.0.0/10', 'fd7a:115c:a1e0::/48']),
+      );
+      expect(VpnOptions.fromJson(jsonDecode(jsonEncode(options))), options);
+    },
+  );
+
   test('safe mode keeps every host integration off', () async {
     loadAppLocalizations(const Locale('en'));
     final scoped = ProviderContainer(
@@ -930,7 +955,10 @@ void main() {
         .update((_) => TunGrant(null));
     scoped
         .read(vpnSettingProvider.notifier)
-        .update((state) => state.copyWith(enable: true, systemProxy: true));
+        .update(
+          (state) =>
+              state.copyWith(enable: true, systemProxy: true, rootTun: true),
+        );
 
     scoped
         .read(appSettingProvider.notifier)
@@ -956,6 +984,7 @@ void main() {
     await scoped.read(vpnOptionsProvider.future);
     final vpnOptions = scoped.read(sharedStateProvider).vpnOptions!;
     expect(vpnOptions.enable, isFalse);
+    expect(vpnOptions.rootTun, isFalse);
     expect(vpnOptions.systemProxy, isFalse);
   });
 

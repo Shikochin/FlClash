@@ -9,6 +9,36 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get trafficTakeoverMode => '流量接管模式';
+
+  @override
+  String get proxyPortsOnly => '仅代理端口';
+
+  @override
+  String get rootProxyStartFailed => 'Root 透明代理启动失败。请检查 Root 授权、内核支持和其他代理是否冲突。';
+
+  @override
+  String rootTunNote(String status) {
+    return '使用 eBPF 模式需要 Root 权限，当前：$status。该模式不占用系统 VPN。';
+  }
+
+  @override
+  String get ebpfGranted => '已授予权限';
+
+  @override
+  String get ebpfDenied => '未授予权限';
+
+  @override
+  String get ebpfPermissionTitle => '允许 eBPF 使用 Root 权限？';
+
+  @override
+  String get ebpfPermissionBody =>
+      'FlClash 需要 Root 权限来加载 eBPF 程序、设置流量转发规则，并在停止时清理这些规则。点击“继续”后将通过 Sui 申请权限；你也可以在 KernelSU / Magisk 等 Root 管理器中直接为 FlClash 授予 su 权限。';
+
+  @override
+  String get ebpfContinue => '继续';
+
+  @override
   String get rule => '规则';
 
   @override
@@ -2270,7 +2300,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get turnOff => '关闭';
 
   @override
-  String get vpnConfigChangeDetected => 'VPN 相关配置已改动，点击重启';
+  String get vpnConfigChangeDetected => '流量接管设置已更改，点击重启';
 
   @override
   String get restart => '重启';

@@ -1,0 +1,339 @@
+#define _GNU_SOURCE
+#include <errno.h>
+#include <dlfcn.h>
+#include <grp.h>
+#include <limits.h>
+#include <sys/prctl.h>
+#include <linux/bpf.h>
+#include <sys/syscall.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#include <arpa/inet.h>
+#include <linux/inet_diag.h>
+#include <linux/netlink.h>
+#include <linux/sock_diag.h>
+#include <sys/time.h>
+
+struct flow {
+    uint8_t version, protocol;
+    uint16_t source_port, target_port;
+    uint8_t source[16], target[16];
+};
+_Static_assert(sizeof(struct flow) == 38, "unexpected flow padding");
+
+static int lookup(const struct flow *flow) {
+    if (flow->version != 4 && flow->version != 6) return -1;
+    if (flow->protocol != IPPROTO_TCP && flow->protocol != IPPROTO_UDP) return -1;
+    struct {
+        struct nlmsghdr header;
+        struct inet_diag_req_v2 request;
+    } query = {0};
+    query.header.nlmsg_len = sizeof(query);
+    query.header.nlmsg_type = SOCK_DIAG_BY_FAMILY;
+    query.header.nlmsg_flags = NLM_F_REQUEST;
+    query.request.sdiag_family = flow->version == 4 ? AF_INET : AF_INET6;
+    query.request.sdiag_protocol = flow->protocol;
+    query.request.idiag_states = ~0u;
+    struct inet_diag_sockid *id = &query.request.id;
+    id->idiag_sport = flow->source_port;
+    id->idiag_dport = flow->target_port;
+    memcpy(id->idiag_src, flow->source, 16);
+    memcpy(id->idiag_dst, flow->target, 16);
+    id->idiag_cookie[0] = id->idiag_cookie[1] = INET_DIAG_NOCOOKIE;
+
+    int fd = socket(AF_NETLINK, SOCK_DGRAM | SOCK_CLOEXEC, NETLINK_SOCK_DIAG);
+    if (fd < 0) return -1;
+    struct timeval timeout = {.tv_usec = 50000};
+    struct sockaddr_nl kernel = {.nl_family = AF_NETLINK};
+    struct {
+        struct nlmsghdr header;
+        struct inet_diag_msg msg;
+    } reply;
+    int uid = -1;
+    if (!setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) &&
+        sendto(fd, &query, sizeof(query), 0, (struct sockaddr *)&kernel, sizeof(kernel)) == sizeof(query) &&
+        recv(fd, &reply, sizeof(reply), 0) == sizeof(reply) &&
+        reply.header.nlmsg_type == SOCK_DIAG_BY_FAMILY) {
+        uid = reply.msg.idiag_uid;
+    }
+    close(fd);
+    return uid;
+}
+
+static void serve_owner(int sock) {
+    struct flow flow;
+    while (recv(sock, &flow, sizeof(flow), MSG_WAITALL) == sizeof(flow)) {
+        uint32_t uid = htonl(lookup(&flow));
+        if (send(sock, &uid, sizeof(uid), MSG_NOSIGNAL) != sizeof(uid)) break;
+    }
+}
+
+static int fail(const char *message) {
+    perror(message);
+    return 1;
+}
+
+// xt_bpf invokes this socket filter in OUTPUT, where the originating socket
+// is still available. No process-name, package or profile text is executable.
+static int pin_filter(const char *path, char *ranges) {
+    struct bpf_insn code[4096];
+    unsigned n = 0;
+    code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_CALL, .imm = BPF_FUNC_get_socket_uid};
+    char *range;
+    while ((range = strsep(&ranges, ","))) {
+        unsigned lo, hi;
+        char extra;
+        if (sscanf(range, "%u-%u%c", &lo, &hi, &extra) != 2 ||
+            lo > hi || hi > INT32_MAX || n + 6 > 4096) return 1;
+        code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_JLT | BPF_K, .off = 3, .imm = lo};
+        code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_JGT | BPF_K, .off = 2, .imm = hi};
+        code[n++] = (struct bpf_insn){.code = BPF_ALU64 | BPF_MOV | BPF_K, .imm = 1};
+        code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_EXIT};
+    }
+    code[n++] = (struct bpf_insn){.code = BPF_ALU64 | BPF_MOV | BPF_K};
+    code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_EXIT};
+    union bpf_attr load = {
+        .prog_type = BPF_PROG_TYPE_SOCKET_FILTER, .insns = (uintptr_t)code,
+        .insn_cnt = n, .license = (uintptr_t)"GPL", .prog_name = "flclash_uids",
+    };
+    int fd = syscall(__NR_bpf, BPF_PROG_LOAD, &load, sizeof(load));
+    if (fd < 0) return fail("BPF_PROG_LOAD");
+    union bpf_attr pin = {.pathname = (uintptr_t)path, .bpf_fd = fd};
+    int rc = syscall(__NR_bpf, BPF_OBJ_PIN, &pin, sizeof(pin));
+    close(fd);
+    return rc == 0 ? 0 : fail("BPF_OBJ_PIN");
+}
+
+struct request {
+    uint16_t port;
+    uint8_t address[16];
+};
+_Static_assert(sizeof(struct request) == 18, "unexpected request padding");
+
+static int enable(int fd, int level, int option) {
+    const int yes = 1;
+    return setsockopt(fd, level, option, &yes, sizeof(yes));
+}
+
+// Only accept unbound TCP/UDP sockets owned by the authenticated app.
+// Port zero prepares a listener. A nonzero port binds a UDP reply socket.
+static int prepare(int fd, const struct request *req, uid_t owner) {
+    struct stat st;
+    struct sockaddr_storage addr;
+    socklen_t size = sizeof(addr);
+    if (fstat(fd, &st) || !S_ISSOCK(st.st_mode) ||
+        st.st_uid != owner) return EACCES;
+    if (getsockname(fd, (struct sockaddr *)&addr, &size)) return errno;
+    int protocol;
+    socklen_t len = sizeof(protocol);
+    if (getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &protocol, &len)) return errno;
+    if (protocol != IPPROTO_UDP && (protocol != IPPROTO_TCP || req->port)) return EINVAL;
+    if (addr.ss_family == AF_INET) {
+        struct sockaddr_in *v4 = (struct sockaddr_in *)&addr;
+        if (v4->sin_port || v4->sin_addr.s_addr) return EINVAL;
+        if (enable(fd, IPPROTO_IP, IP_TRANSPARENT)) return errno;
+        if (protocol == IPPROTO_UDP && !req->port && enable(fd, IPPROTO_IP, IP_RECVORIGDSTADDR)) return errno;
+        v4->sin_port = req->port;
+        memcpy(&v4->sin_addr, req->address, 4);
+        if (req->port && (!v4->sin_addr.s_addr || req->address[0] == 127 || req->address[0] >= 224)) return EINVAL;
+    } else if (addr.ss_family == AF_INET6) {
+        struct sockaddr_in6 *v6 = (struct sockaddr_in6 *)&addr;
+        if (v6->sin6_port || !IN6_IS_ADDR_UNSPECIFIED(&v6->sin6_addr)) return EINVAL;
+        if (enable(fd, IPPROTO_IPV6, IPV6_TRANSPARENT)) return errno;
+        if (protocol == IPPROTO_UDP && !req->port && enable(fd, IPPROTO_IPV6, IPV6_RECVORIGDSTADDR)) return errno;
+        v6->sin6_port = req->port;
+        memcpy(&v6->sin6_addr, req->address, 16);
+        if (req->port && (IN6_IS_ADDR_UNSPECIFIED(&v6->sin6_addr) || IN6_IS_ADDR_LOOPBACK(&v6->sin6_addr)
+            || IN6_IS_ADDR_MULTICAST(&v6->sin6_addr) || IN6_IS_ADDR_V4MAPPED(&v6->sin6_addr))) return EINVAL;
+    } else return EAFNOSUPPORT;
+    if (req->port && bind(fd, (struct sockaddr *)&addr, size)) return errno;
+    return 0;
+}
+
+static void serve_broker(int sock, uid_t owner) {
+    for (;;) {
+        struct request request;
+        struct iovec io = {.iov_base = &request, .iov_len = sizeof(request)};
+        union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(int))]; } control = {0};
+        struct msghdr msg = {.msg_iov = &io, .msg_iovlen = 1,
+                             .msg_control = control.bytes, .msg_controllen = sizeof(control.bytes)};
+        if (recvmsg(sock, &msg, MSG_CMSG_CLOEXEC) != sizeof(request) ||
+            msg.msg_flags & (MSG_CTRUNC | MSG_TRUNC)) return;
+        struct cmsghdr *header = CMSG_FIRSTHDR(&msg);
+        if (!header || header->cmsg_level != SOL_SOCKET || header->cmsg_type != SCM_RIGHTS ||
+            header->cmsg_len != CMSG_LEN(sizeof(int))) return;
+        int fd;
+        memcpy(&fd, CMSG_DATA(header), sizeof(fd));
+        uint8_t error = prepare(fd, &request, owner);
+        close(fd);
+        if (send(sock, &error, 1, MSG_NOSIGNAL) != 1) return;
+    }
+}
+
+// The policy exempts the app UID and clears inherited TCP marks for this UID.
+static int drop_to_app(uid_t uid) {
+    if (uid % 100000 < 10000 || uid % 100000 >= 99000) return 1;
+    gid_t groups[] = {3003}; // AID_INET
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) ||
+        prctl(PR_SET_KEEPCAPS, 0, 0, 0, 0) || setgroups(1, groups) ||
+        setresgid(uid, uid, uid) || setresuid(uid, uid, uid) ||
+        getuid() != uid || geteuid() != uid) return fail("drop privileges");
+    return 0;
+}
+
+static int worker(int sock, uid_t uid) {
+    if (drop_to_app(uid)) return 1;
+    prctl(PR_SET_NAME, "flclash-core", 0, 0, 0);
+    char path[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", path, sizeof(path)-1);
+    if (n <= 0 || n >= sizeof(path)-1) return 1;
+    path[n] = 0;
+    char *name = strrchr(path, '/');
+    if (!name || (name - path) + sizeof("/libconcord.so") > sizeof(path)) return 1;
+    strcpy(name, "/libconcord.so");
+    void *core = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!core) return fail("load Concord");
+    int (*run)(int) = dlsym(core, "concord_worker");
+    if (!run) return fail("worker entry");
+    if (write(STDOUT_FILENO, "W", 1) != 1) return 1;
+    return run(sock);
+}
+
+static int run_daemon(const char *name, const char *owner_arg) {
+    char *end;
+    errno = 0;
+    unsigned long parsed = strtoul(owner_arg, &end, 10);
+    if (errno || parsed > UINT_MAX || *owner_arg == 0 || *end != 0 || parsed % 100000 < 10000 ||
+        parsed % 100000 >= 99000 || strlen(name) == 0 ||
+        strlen(name) >= sizeof(((struct sockaddr_un *)0)->sun_path) - 1) return 1;
+    uid_t owner = (uid_t)parsed;
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    size_t len = strlen(name);
+    memcpy(addr.sun_path + 1, name, len);
+    int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (sock < 0) return fail("daemon socket");
+    if (bind(sock, (struct sockaddr *)&addr, offsetof(struct sockaddr_un, sun_path) + 1 + len)) {
+        int code = errno == EADDRINUSE ? 0 : 1;
+        if (code) perror("daemon bind");
+        close(sock);
+        return code;
+    }
+    if (listen(sock, 4)) return fail("daemon listen");
+    int ready[2];
+    if (pipe2(ready, O_CLOEXEC)) return fail("daemon pipe");
+    pid_t first = fork();
+    if (first < 0) return fail("daemon fork");
+    if (first > 0) {
+        close(ready[1]);
+        close(sock);
+        char status = 0;
+        ssize_t count = read(ready[0], &status, 1);
+        close(ready[0]);
+        return count == 1 && status == 1 ? 0 : 1;
+    }
+    close(ready[0]);
+    if (setsid() < 0) _exit(1);
+    pid_t second = fork();
+    if (second < 0) _exit(1);
+    if (second > 0) {
+        char status = 1;
+        ssize_t ignored = write(ready[1], &status, 1);
+        (void)ignored;
+        close(ready[1]);
+        _exit(0);
+    }
+    close(ready[1]);
+    int nullfd = open("/dev/null", O_RDWR);
+    if (nullfd >= 0) {
+        dup2(nullfd, STDIN_FILENO);
+        dup2(nullfd, STDOUT_FILENO);
+        dup2(nullfd, STDERR_FILENO);
+        if (nullfd > STDERR_FILENO) close(nullfd);
+    }
+    // SO_PEERCRED records the listener credentials at listen(). Drop before dlopen.
+    if (drop_to_app(owner)) _exit(1);
+    prctl(PR_SET_NAME, "flclash-root", 0, 0, 0);
+    char path[PATH_MAX];
+    ssize_t count = readlink("/proc/self/exe", path, sizeof(path) - 1);
+    if (count <= 0 || count >= (ssize_t)sizeof(path) - 1) _exit(1);
+    path[count] = 0;
+    char *slash = strrchr(path, '/');
+    if (!slash || (slash - path) + (ssize_t)sizeof("/libconcord.so") > (ssize_t)sizeof(path)) _exit(1);
+    strcpy(slash, "/libconcord.so");
+    void *core = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!core) _exit(1);
+    int (*run)(int, uid_t) = dlsym(core, "concord_daemon");
+    if (!run) _exit(1);
+    return run(sock, owner);
+}
+
+int main(int argc, char **argv) {
+    if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--pin"))
+        return pin_filter(argv[2], argv[3]);
+    if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--daemon"))
+        return run_daemon(argv[2], argv[3]);
+    int standalone = argc == 4 && !strcmp(argv[1], "--worker");
+    if (standalone) { argv++; argc--; }
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    if (argc != 3 || getuid() != 0 || strlen(argv[1]) >= sizeof(addr.sun_path) - 1) return 1;
+    size_t len = strlen(argv[1]);
+    memcpy(addr.sun_path + 1, argv[1], len);
+    int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (sock < 0 || connect(sock, (struct sockaddr *)&addr,
+                           offsetof(struct sockaddr_un, sun_path) + 1 + len)) return fail("connect");
+    struct ucred peer;
+    socklen_t size = sizeof(peer);
+    if (getsockopt(sock, SOL_SOCKET, SO_PEERCRED, &peer, &size) ||
+        peer.uid != strtoul(argv[2], NULL, 10)) return 1;
+
+    if (standalone) return worker(sock, peer.uid);
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair)) return fail("socketpair");
+    int fd = pair[0];
+    char tag = 'P';
+    struct iovec io = {.iov_base = &tag, .iov_len = 1};
+    union { struct cmsghdr align; char bytes[CMSG_SPACE(sizeof(int))]; } control = {0};
+    struct msghdr msg = {.msg_iov = &io, .msg_iovlen = 1,
+                         .msg_control = control.bytes, .msg_controllen = sizeof(control.bytes)};
+    struct cmsghdr *header = CMSG_FIRSTHDR(&msg);
+    header->cmsg_level = SOL_SOCKET;
+    header->cmsg_type = SCM_RIGHTS;
+    header->cmsg_len = CMSG_LEN(sizeof(fd));
+    memcpy(CMSG_DATA(header), &fd, sizeof(fd));
+    if (sendmsg(sock, &msg, MSG_NOSIGNAL) != 1) return fail("send broker");
+    close(fd);
+    pid_t pid = fork();
+    if (pid < 0) return fail("fork");
+    if (pid == 0) {
+        close(STDOUT_FILENO);
+        close(STDERR_FILENO);
+        signal(SIGCHLD, SIG_IGN);
+        pid_t child = fork();
+        if (child == 0) {
+            close(sock);
+            serve_broker(pair[1], peer.uid);
+            // stdin is the policy FIFO. Losing the last broker client (including
+            // a core crash) must release the routes even without a UI process.
+            struct stat st;
+            if (!fstat(STDIN_FILENO, &st) && S_ISFIFO(st.st_mode)) {
+                ssize_t ignored = write(STDIN_FILENO, "stop\n", 5);
+                (void)ignored;
+            }
+        } else {
+            close(STDIN_FILENO);
+            close(pair[1]);
+            serve_owner(sock);
+        }
+        _exit(0);
+    }
+    return 0;
+}

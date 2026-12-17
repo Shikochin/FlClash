@@ -82,6 +82,13 @@ void main() {
         expect(_v(tag).toString(), tag);
       }
     });
+
+    test('orders and prints an installed four-part version name', () {
+      expect(_v('v0.9.6.1'), greaterThan(_v('v0.9.6')));
+      expect(_v('v0.9.6.1'), lessThan(_v('v0.9.7')));
+      expect(_v('v0.9.6.1').toString(), 'v0.9.6.1');
+      expect(_v('v0.9.6.1').isPublished, isFalse);
+    });
   });
 
   group('releaseTagsNewestFirst', () {
@@ -124,6 +131,17 @@ void main() {
       expect(
         installedReleaseVersion('1.2.0', builtTag: '').toString(),
         'v1.2.0',
+      );
+    });
+
+    test('recognizes a four-part installed version name', () {
+      expect(
+        installedReleaseVersion('0.9.6.1', builtTag: '').toString(),
+        'v0.9.6.1',
+      );
+      expect(
+        installedReleaseVersion('0.9.6.1', builtTag: 'v0.9.6.1').toString(),
+        'v0.9.6.1',
       );
     });
 

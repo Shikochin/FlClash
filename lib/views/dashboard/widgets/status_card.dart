@@ -78,7 +78,21 @@ class StatusCard extends ConsumerWidget {
     final metrics = statusMetricsOf(density);
     final button = _buttonOf(style, density);
     final shape = AppShape.all(dashboardCardRadius(density));
-    final header = StatusCardHeader(running: running, suspended: suspended);
+    final mode = ref.watch(
+      androidServiceViewProvider.select((view) {
+        final options = view.last?.actual?.options;
+        if (!view.known || options == null) return null;
+        return TrafficTakeoverMode.of(
+          enable: options.enable,
+          rootTun: options.rootTun,
+        );
+      }),
+    );
+    final header = StatusCardHeader(
+      running: running,
+      suspended: suspended,
+      mode: mode,
+    );
     final content = Stack(
       children: [
         Positioned.fill(
@@ -157,18 +171,23 @@ class StatusCardHeader extends StatelessWidget {
     super.key,
     required this.running,
     required this.suspended,
+    this.mode,
   });
 
   final bool running;
   final bool suspended;
+  final TrafficTakeoverMode? mode;
 
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final runningLabel = mode == null
+        ? appLocalizations.running
+        : '${appLocalizations.running}·${mode!.label}';
     final (label, tone) = suspended
         ? (appLocalizations.suspended, DashboardChipTone.warn)
         : running
-        ? (appLocalizations.running, DashboardChipTone.ok)
+        ? (runningLabel, DashboardChipTone.ok)
         : (appLocalizations.notRunning, DashboardChipTone.idle);
     return DashboardCardHeader(
       glyph: AppGlyphs.status,

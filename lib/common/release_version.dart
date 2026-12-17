@@ -7,6 +7,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
     this.major,
     this.minor,
     this.patch, {
+    this.revision = 0,
     this.prerelease = const [],
     this.build = 0,
   });
@@ -14,11 +15,12 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   final int major;
   final int minor;
   final int patch;
+  final int revision;
   final List<String> prerelease;
   final int build;
 
   static final _pattern = RegExp(
-    r'^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(\d+))?$',
+    r'^v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+(\d+))?$',
   );
 
   static ReleaseVersion? tryParse(String tag) {
@@ -28,8 +30,9 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
       int.parse(match[1]!),
       int.parse(match[2]!),
       int.parse(match[3]!),
-      prerelease: match[4]?.split('.') ?? const [],
-      build: match[5] == null ? 0 : int.parse(match[5]!),
+      revision: match[4] == null ? 0 : int.parse(match[4]!),
+      prerelease: match[5]?.split('.') ?? const [],
+      build: match[6] == null ? 0 : int.parse(match[6]!),
     );
   }
 
@@ -37,11 +40,13 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
 
   /// The `-rs.N` tags of the Concord preview stay on GitHub, and semver ranks
   /// them above `-pre.N`, so only the forms the release workflow tags count.
-  bool get isPublished => switch (prerelease) {
-    [] => build == 0,
-    ['pre', final number] => _numeric.hasMatch(number),
-    _ => false,
-  };
+  bool get isPublished =>
+      revision == 0 &&
+      switch (prerelease) {
+        [] => build == 0,
+        ['pre', final number] => _numeric.hasMatch(number),
+        _ => false,
+      };
 
   @override
   int compareTo(ReleaseVersion other) {
@@ -54,6 +59,7 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
       (major, other.major),
       (minor, other.minor),
       (patch, other.patch),
+      (revision, other.revision),
     ]) {
       if (a != b) return a.compareTo(b);
     }
@@ -75,7 +81,8 @@ final class ReleaseVersion implements Comparable<ReleaseVersion> {
   String toString() {
     final pre = prerelease.isEmpty ? '' : '-${prerelease.join('.')}';
     final rebuild = build == 0 ? '' : '+$build';
-    return 'v$major.$minor.$patch$pre$rebuild';
+    final revisionSuffix = revision == 0 ? '' : '.$revision';
+    return 'v$major.$minor.$patch$revisionSuffix$pre$rebuild';
   }
 }
 

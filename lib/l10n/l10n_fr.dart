@@ -9,6 +9,37 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get trafficTakeoverMode => 'Mode de gestion du trafic';
+
+  @override
+  String get proxyPortsOnly => 'Ports proxy uniquement';
+
+  @override
+  String get rootProxyStartFailed =>
+      'Échec du proxy root. Vérifiez les droits root, le noyau et les autres proxys actifs.';
+
+  @override
+  String rootTunNote(String status) {
+    return 'Le mode eBPF nécessite un accès root. État actuel : $status. Le VPN du système reste disponible.';
+  }
+
+  @override
+  String get ebpfGranted => 'Autorisé';
+
+  @override
+  String get ebpfDenied => 'Non autorisé';
+
+  @override
+  String get ebpfPermissionTitle => 'Autoriser l’accès root pour eBPF ?';
+
+  @override
+  String get ebpfPermissionBody =>
+      'FlClash a besoin de cet accès pour charger eBPF, configurer la redirection du trafic et retirer les règles à l’arrêt. Touchez Continuer pour demander l’accès root via Sui. Vous pouvez aussi accorder l’accès su à FlClash dans KernelSU, Magisk ou un autre gestionnaire root.';
+
+  @override
+  String get ebpfContinue => 'Continuer';
+
+  @override
   String get rule => 'Règle';
 
   @override
@@ -2406,7 +2437,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get vpnConfigChangeDetected =>
-      'La configuration liée au VPN a changé. Appuyez pour redémarrer';
+      'Paramètres de trafic modifiés. Touchez pour redémarrer';
 
   @override
   String get restart => 'Redémarrer';

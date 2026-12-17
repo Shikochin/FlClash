@@ -58,6 +58,7 @@ private enum class StartKind {
 internal enum class StartFailure(val code: String) {
     VPN_PERMISSION("vpn_permission"),
     SERVICE("service"),
+    ROOT_PROXY("root_proxy"),
 }
 
 /**
@@ -304,10 +305,11 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         var time = 0L
         change {
             val live = liveRuntime()
+            val detached = if (!isRunRequested && currentCommand() == null) host.rootActiveSince() else null
             if (isRunRequested && live?.satisfiedBy !== arbiter.current() ||
-                !isRunRequested && (!autoRun || currentCommand() != null)
+                !isRunRequested && ((!autoRun && detached == null) || currentCommand() != null)
             ) return null
-            time = live?.startedAtMillis ?: 0L
+            time = live?.startedAtMillis ?: detached ?: 0L
             issue(channel, revision, true, ::ordinary)
         }
         return time
@@ -443,7 +445,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     private suspend fun boot(
         request: RunRequest, options: VpnOptions, kind: StartKind, state: SharedState?,
     ) {
-        if (options.enable && !host.isVpnPermissionGranted()) return abandon(request)
+        if (ServiceMode.of(options) == ServiceMode.VPN && !host.isVpnPermissionGranted()) return abandon(request)
         if (state != null && !setupCore(request, state)) return abandon(request)
         runStart(request, options, kind)
     }
@@ -537,14 +539,17 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
                 startRun(request, options) && isCurrent(request)
             }
         }
-        if (!started) abandon(request, StartFailure.SERVICE)
+        if (!started) {
+            abandon(request, if (options.rootTun) StartFailure.ROOT_PROXY else StartFailure.SERVICE)
+        }
     }
 
     private suspend fun startRun(request: RunRequest, options: VpnOptions): Boolean {
         if (!isCurrent(request)) return false
         val startedAt = System.currentTimeMillis()
         val started = runner.start(options, admitted = { isCurrent(request) }) { run ->
-            commit(ServiceRuntime(run, options, startedAt, request))
+            val since = if (ServiceMode.of(options) == ServiceMode.ROOT) host.rootActiveSince() else null
+            commit(ServiceRuntime(run, options, since ?: startedAt, request))
         }
         if (!started) dropRuntime()
         return started
@@ -664,7 +669,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     }
 
     private suspend fun prepareVpn(request: RunRequest, mode: ServiceMode): Boolean {
-        if (mode == ServiceMode.PROXY) {
+        if (mode != ServiceMode.VPN) {
             return true
         }
         val app = host.app() ?: return host.isVpnPermissionGranted()

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/ebpf_permission.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
@@ -192,9 +195,27 @@ class NetworkTakeoverTile extends StatelessWidget {
   }
 }
 
-void _setVpn(WidgetRef ref, bool value) => ref
-    .read(vpnSettingProvider.notifier)
-    .update((state) => state.copyWith(enable: value));
+Future<void> _setVpn(
+  BuildContext context,
+  WidgetRef ref,
+  bool value, {
+  required bool root,
+}) async {
+  if (value && root) {
+    try {
+      if (!await authorizeEbpf(context)) return;
+    } catch (error) {
+      if (context.mounted) {
+        dialogs.showBanner(compactError(error), level: BannerLevel.error);
+      }
+      return;
+    }
+    if (!context.mounted) return;
+  }
+  ref
+      .read(vpnSettingProvider.notifier)
+      .update((state) => state.copyWith(enable: value));
+}
 
 /// The VPN switch in the grid's control row, in place of the takeover tiles.
 class VpnTile extends ConsumerWidget {
@@ -204,14 +225,17 @@ class VpnTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final metrics = _tileMetricsOf(DashboardDensityScope.of(context));
+    final root = ref.watch(vpnSettingProvider.select((s) => s.rootTun));
     final enabled = ref.watch(
       vpnSettingProvider.select((state) => state.enable),
     );
+    void change(bool value) =>
+        unawaited(_setVpn(context, ref, value, root: root));
     return DashboardCard(
       padding: EdgeInsets.zero,
       child: DashboardSwitchRow(
         glyph: AppGlyphs.vpn,
-        title: 'VPN',
+        title: root ? 'eBPF' : 'VPN',
         subtitle: metrics.subtitle
             ? enabled
                   ? appLocalizations.enabled
@@ -222,8 +246,8 @@ class VpnTile extends ConsumerWidget {
         padding: metrics.padding,
         radius: metrics.radius,
         color: Colors.transparent,
-        onTap: () => _setVpn(ref, !enabled),
-        onChanged: (value) => _setVpn(ref, value),
+        onTap: () => change(!enabled),
+        onChanged: change,
       ),
     );
   }
@@ -239,12 +263,14 @@ class VpnCard extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final colors = DashboardColors.of(context);
+    final root = ref.watch(vpnSettingProvider.select((s) => s.rootTun));
     final enabled = ref.watch(
       vpnSettingProvider.select((state) => state.enable),
     );
-    void change(bool value) => _setVpn(ref, value);
+    void change(bool value) =>
+        unawaited(_setVpn(context, ref, value, root: root));
     return DashboardCard(
-      semanticLabel: 'VPN',
+      semanticLabel: root ? 'eBPF' : 'VPN',
       padding: dashboardCardPadding(
         DashboardDensityScope.of(context),
       ).copyWith(top: 16, bottom: 16),
@@ -271,7 +297,7 @@ class VpnCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'VPN',
+                  root ? 'eBPF' : 'VPN',
                   style: AppTextStyle.callout.of(context, emphasized: true),
                 ),
                 Text(
@@ -289,7 +315,7 @@ class VpnCard extends ConsumerWidget {
           ),
           DashboardSwitch(
             value: enabled,
-            semanticLabel: 'VPN',
+            semanticLabel: root ? 'eBPF' : 'VPN',
             onChanged: change,
           ),
         ],
