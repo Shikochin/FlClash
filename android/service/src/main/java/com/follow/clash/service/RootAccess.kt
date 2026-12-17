@@ -151,7 +151,25 @@ object RootAccess {
         pending.response.complete(false)
     }
 
-    fun daemonName(): String = "flclash-root-${app.applicationInfo.uid}"
+    @Volatile var daemonConnected = false
+
+    // The policy marker is created only after routing is installed. Its timestamp
+    // belongs to the running policy, independent of the UI process lifetime.
+    fun activeSince(): Long? {
+        if (!daemonConnected || !policyRunning()) return null
+        return runCatching {
+            val fd = Os.open(policyControl.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK or
+                OsConstants.O_NOFOLLOW, 0)
+            try {
+                check(OsConstants.S_ISFIFO(Os.fstat(fd).st_mode))
+                policyPid.lastModified().takeIf { it > 0L }
+            } finally {
+                Os.close(fd)
+            }
+        }.getOrNull()
+    }
+
+    fun daemonName(): String = "flclash-root-v2-${app.applicationInfo.uid}"
 
     fun ensureDaemon() {
         val name = daemonName()

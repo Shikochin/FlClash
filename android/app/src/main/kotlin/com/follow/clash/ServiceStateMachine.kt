@@ -305,10 +305,11 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         var time = 0L
         change {
             val live = liveRuntime()
+            val detached = if (!isRunRequested && currentCommand() == null) host.rootActiveSince() else null
             if (isRunRequested && live?.satisfiedBy !== arbiter.current() ||
-                !isRunRequested && (!autoRun || currentCommand() != null)
+                !isRunRequested && ((!autoRun && detached == null) || currentCommand() != null)
             ) return null
-            time = live?.startedAtMillis ?: 0L
+            time = live?.startedAtMillis ?: detached ?: 0L
             issue(channel, revision, true, ::ordinary)
         }
         return time
@@ -547,7 +548,8 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         if (!isCurrent(request)) return false
         val startedAt = System.currentTimeMillis()
         val started = runner.start(options, admitted = { isCurrent(request) }) { run ->
-            commit(ServiceRuntime(run, options, startedAt, request))
+            val since = if (ServiceMode.of(options) == ServiceMode.ROOT) host.rootActiveSince() else null
+            commit(ServiceRuntime(run, options, since ?: startedAt, request))
         }
         if (!started) dropRuntime()
         return started

@@ -127,9 +127,10 @@ class RootPolicyTest {
             "/data/user/0/test/files/root-tproxy.pid",
         )
         assertTrue(commands.contains("exec 3<> '/data/user/0/test/files/root-tproxy.fifo'"))
-        assertTrue(commands.contains("exec >/dev/null 2>&1\nrm -f '/data/user/0/test/files/root-tproxy.pid'"))
-        assertTrue(commands.contains("echo \$\$ > '/data/user/0/test/files/root-tproxy.pid'"))
-        assertTrue(commands.contains("chown 10215 '/data/user/0/test/files/root-tproxy.pid'"))
+        assertTrue(commands.indexOf("rm -f '/data/user/0/test/files/root-tproxy.pid'") > commands.indexOf("route del"))
+        assertTrue(commands.contains("echo READY \$\$"))
+        assertTrue(commands.contains("10215 <&3"))
+        assertFalse(commands.contains("chown"))
         assertTrue(commands.contains("while IFS= read -r action <&3; do\n  [ \"\$action\" = stop ] && break\ndone"))
         assertFalse(commands.contains("read stop || :"))
     }

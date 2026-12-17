@@ -130,7 +130,8 @@ static int prepare(int fd, const struct request *req, uid_t owner) {
     struct stat st;
     struct sockaddr_storage addr;
     socklen_t size = sizeof(addr);
-    if (fstat(fd, &st) || !S_ISSOCK(st.st_mode) || (st.st_uid != owner && st.st_uid != 0)) return EACCES;
+    if (fstat(fd, &st) || !S_ISSOCK(st.st_mode) ||
+        st.st_uid != owner) return EACCES;
     if (getsockname(fd, (struct sockaddr *)&addr, &size)) return errno;
     int protocol;
     socklen_t len = sizeof(protocol);
@@ -178,16 +179,19 @@ static void serve_broker(int sock, uid_t owner) {
     }
 }
 
-// Keep subscription parsing, DNS, tsnet and all network traffic at the app UID.
-// No privileged command channel survives the launch. The app controls lifetime
-// through one private stream; closing it ends the worker.
-static int worker(int sock, uid_t uid) {
+// The policy exempts the app UID and clears inherited TCP marks for this UID.
+static int drop_to_app(uid_t uid) {
     if (uid % 100000 < 10000 || uid % 100000 >= 99000) return 1;
     gid_t groups[] = {3003}; // AID_INET
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) ||
         prctl(PR_SET_KEEPCAPS, 0, 0, 0, 0) || setgroups(1, groups) ||
         setresgid(uid, uid, uid) || setresuid(uid, uid, uid) ||
         getuid() != uid || geteuid() != uid) return fail("drop privileges");
+    return 0;
+}
+
+static int worker(int sock, uid_t uid) {
+    if (drop_to_app(uid)) return 1;
     prctl(PR_SET_NAME, "flclash-core", 0, 0, 0);
     char path[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", path, sizeof(path)-1);
@@ -208,7 +212,7 @@ static int run_daemon(const char *name, const char *owner_arg) {
     char *end;
     errno = 0;
     unsigned long parsed = strtoul(owner_arg, &end, 10);
-    if (errno || *owner_arg == 0 || *end != 0 || parsed % 100000 < 10000 ||
+    if (errno || parsed > UINT_MAX || *owner_arg == 0 || *end != 0 || parsed % 100000 < 10000 ||
         parsed % 100000 >= 99000 || strlen(name) == 0 ||
         strlen(name) >= sizeof(((struct sockaddr_un *)0)->sun_path) - 1) return 1;
     uid_t owner = (uid_t)parsed;
@@ -255,6 +259,8 @@ static int run_daemon(const char *name, const char *owner_arg) {
         dup2(nullfd, STDERR_FILENO);
         if (nullfd > STDERR_FILENO) close(nullfd);
     }
+    // SO_PEERCRED records the listener credentials at listen(). Drop before dlopen.
+    if (drop_to_app(owner)) _exit(1);
     prctl(PR_SET_NAME, "flclash-root", 0, 0, 0);
     char path[PATH_MAX];
     ssize_t count = readlink("/proc/self/exe", path, sizeof(path) - 1);
@@ -308,7 +314,6 @@ int main(int argc, char **argv) {
     pid_t pid = fork();
     if (pid < 0) return fail("fork");
     if (pid == 0) {
-        close(STDIN_FILENO);
         close(STDOUT_FILENO);
         close(STDERR_FILENO);
         signal(SIGCHLD, SIG_IGN);
@@ -316,7 +321,15 @@ int main(int argc, char **argv) {
         if (child == 0) {
             close(sock);
             serve_broker(pair[1], peer.uid);
+            // stdin is the policy FIFO. Losing the last broker client (including
+            // a core crash) must release the routes even without a UI process.
+            struct stat st;
+            if (!fstat(STDIN_FILENO, &st) && S_ISFIFO(st.st_mode)) {
+                ssize_t ignored = write(STDIN_FILENO, "stop\n", 5);
+                (void)ignored;
+            }
         } else {
+            close(STDIN_FILENO);
             close(pair[1]);
             serve_owner(sock);
         }

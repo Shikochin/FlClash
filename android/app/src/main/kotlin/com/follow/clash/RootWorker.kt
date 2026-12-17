@@ -25,6 +25,7 @@ internal object RootWorker {
                 fd = connect(name, packages)
             }
         }
+        RootAccess.daemonConnected = fd != null
         checkNotNull(fd) { "Root daemon unavailable" }
     }.onFailure { GlobalState.log("Root daemon unavailable: $it") }.getOrNull()
 
@@ -34,7 +35,12 @@ internal object RootWorker {
             socket.connect(LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT))
             check(socket.peerCredentials.uid == 0) { "Root daemon has the wrong owner" }
             socket.soTimeout = 2000
-            check(socket.inputStream.read() == 'R'.code) { "Root daemon handshake failed" }
+            val status = socket.inputStream.read()
+            check(status == 'R'.code || status == 'I'.code) { "Root daemon handshake failed" }
+            if (status == 'I'.code && RootAccess.policyRunning()) {
+                // A fresh core cannot serve routes left by a dead predecessor.
+                RootAccess.stopPolicy()
+            }
             DataOutputStream(socket.outputStream).apply {
                 writeInt(packages.size)
                 write(packages)

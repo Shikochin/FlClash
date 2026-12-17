@@ -30,6 +30,8 @@ internal interface ServiceStateHost {
 
     fun updateMitm(enabled: Boolean)
 
+    fun rootActiveSince(): Long? = null
+
     fun loadSharedState(): SharedState
 
     fun isVpnPermissionGranted(): Boolean
@@ -84,6 +86,8 @@ internal object AndroidServiceStateHost : ServiceStateHost {
 
     override val homeDirPath: String
         get() = GlobalState.application.filesDir.path
+
+    override fun rootActiveSince() = com.follow.clash.service.RootAccess.activeSince()
 
     override val sdkInt: Int
         get() = android.os.Build.VERSION.SDK_INT

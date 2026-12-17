@@ -18,7 +18,7 @@ class SuiRootService(private val context: Context) : IRootProxy.Stub() {
     override fun startDaemon(socketName: String) {
         try {
             check(Process.myUid() == 0 && Binder.getCallingUid() == context.applicationInfo.uid)
-            require(socketName.matches(Regex("flclash-root-[0-9]+")))
+            require(socketName == "flclash-root-v2-${context.applicationInfo.uid}")
             val helper = "${context.applicationInfo.nativeLibraryDir}/libflroot.so"
             val process = ProcessBuilder(
                 helper,

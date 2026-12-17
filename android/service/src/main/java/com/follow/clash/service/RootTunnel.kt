@@ -38,8 +38,8 @@ internal class RootTunnel private constructor(
             try {
                 shell.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
-                        when (line) {
-                            "BROKER", "READY" -> events.offer(line)
+                        when {
+                            line == "BROKER" || line.startsWith("READY ") -> events.offer(line)
                             else -> GlobalState.log("Root TProxy: ${line.take(200)}")
                         }
                     }
@@ -110,7 +110,11 @@ internal class RootTunnel private constructor(
             write("start\n".toByteArray())
             flush()
         }
-        check(events.poll(15, TimeUnit.SECONDS) == "READY") { "Root routing failed" }
+        val pid = events.poll(15, TimeUnit.SECONDS)?.substringAfter("READY ", "")?.toIntOrNull()
+        check(pid != null && pid > 0) { "Root routing failed" }
+        // Write the marker as the app. The privileged shell never writes or
+        // changes ownership of a path in the writable app data directory.
+        RootAccess.policyPid.writeText(pid.toString())
     }
 
     private fun closeShell() {
@@ -134,16 +138,6 @@ internal class RootTunnel private constructor(
         }
     }
 
-    private fun awaitPolicyStop() {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-        while (RootAccess.policyPid.exists() && System.nanoTime() < deadline) {
-            Thread.sleep(20)
-        }
-        if (RootAccess.policyPid.exists()) {
-            GlobalState.log("Root TProxy policy cleanup still pending")
-        }
-    }
-
     override fun discard() {
         closeShell()
     }
@@ -155,8 +149,13 @@ internal class RootTunnel private constructor(
 
     companion object {
         fun open(service: ProxyService, options: VpnOptions): RootTunnel {
-            if (RootAccess.policyRunning() && RootAccess.policyControl.exists()) {
+            if (RootAccess.activeSince() != null) {
                 return RootTunnel(service, options, shell = null, reused = true)
+            }
+            if (RootAccess.policyRunning()) {
+                RootAccess.stopPolicy()
+                awaitPolicyStop()
+                check(!RootAccess.policyRunning()) { "Previous routing still active" }
             }
             RootAccess.preparePolicy()
             val socket = UUID.randomUUID().toString()
@@ -173,5 +172,15 @@ internal class RootTunnel private constructor(
                 }
             }
         }
+    }
+}
+
+private fun awaitPolicyStop() {
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+    while (RootAccess.policyPid.exists() && System.nanoTime() < deadline) {
+        Thread.sleep(20)
+    }
+    if (RootAccess.policyPid.exists()) {
+        GlobalState.log("Root TProxy policy cleanup still pending")
     }
 }

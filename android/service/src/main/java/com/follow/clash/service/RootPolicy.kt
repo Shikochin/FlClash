@@ -120,18 +120,21 @@ internal class RootPolicy(
                 appendLine("existing=\$(ip -$family route show table all)")
                 appendLine("if echo \"\$existing\" | grep -Eq ' table $table( |$)'; then exit 2; fi")
             }
-            appendLine("'$helper' $socket $owner")
+            // Android mksh closes extra descriptors on exec. Pass the control
+            // FIFO as stdin to the broker, keeping the shell's own stdin for setup.
+            val control = if (controlPath != null) " <&3" else ""
+            appendLine("'$helper' $socket $owner$control")
             appendLine("echo BROKER")
             appendLine("read start || exit 1")
             appendLine("count=0")
             appendLine("cleanup() {")
             if (pidPath != null) {
                 appendLine("exec >/dev/null 2>&1")
-                appendLine("rm -f '$pidPath'")
             }
             for (i in changes.indices.reversed()) {
                 appendLine("if [ \"\$count\" -gt $i ]; then ${changes[i].second} || :; fi")
             }
+            if (pidPath != null) appendLine("rm -f '$pidPath'")
             appendLine("}")
             appendLine("trap cleanup EXIT")
             appendLine("trap 'exit 1' HUP INT TERM")
@@ -139,17 +142,13 @@ internal class RootPolicy(
                 appendLine(apply)
                 appendLine("count=${i + 1}")
             }
-            if (pidPath != null) {
-                appendLine("echo \$\$ > '$pidPath'")
-                appendLine("chown $owner '$pidPath'")
-                appendLine("chmod 600 '$pidPath'")
-            }
-            appendLine("echo READY")
             if (controlPath != null) {
+                appendLine("echo READY \$\$")
                 appendLine("while IFS= read -r action <&3; do")
                 appendLine("  [ \"\$action\" = stop ] && break")
                 appendLine("done")
             } else {
+                appendLine("echo READY")
                 appendLine("read stop || :")
             }
         }.also { require(it.length < 120000) { "Root proxy policy too large" } }

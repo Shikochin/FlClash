@@ -373,6 +373,8 @@ private class FakeHost(
         onLost = { stillBound, release -> machine.handleBindingLost(stillBound, release) },
     )
     override val homeDirPath = "/data/user/0/com.follow.clash/files"
+    var detachedSince: Long? = null
+    override fun rootActiveSince() = detachedSince
     override val sdkInt = 34
 
     val runtime: ServiceRuntime?
@@ -2849,6 +2851,21 @@ class ServiceStateMachineTest {
             assertNull(stopped.await())
             if (fails) host.assertDown() else assertEquals(1, host.service.tunnelsHeld)
         }
+    }
+
+    @Test
+    fun `a detached root policy restores without autoRun and keeps its start time`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val wire = usageChannel(host)
+        host.detachedSince = 12345678L
+        assertEquals(host.detachedSince, wire.command("restore", 1).await())
+        wire.command("start", 1, options = vpnOptions().copy(rootTun = true)).await()
+        testScheduler.runCurrent()
+        assertEquals(host.detachedSince, host.runtime?.startedAtMillis)
+        host.machine.handleStopAction().await()
+        host.detachedSince = null
+        assertNull(wire.command("restore", 2).await())
+        host.assertDown()
     }
 
     @Test
