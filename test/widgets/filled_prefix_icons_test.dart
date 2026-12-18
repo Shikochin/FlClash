@@ -411,10 +411,10 @@ void main() {
         .read(appSettingProvider.notifier)
         .update((s) => s.copyWith(developerMode: true));
     await show(tester, const ToolsView());
-    expectVariedGlyphSections([4, 6, 3]);
+    expectVariedGlyphSections([4, 7, 3]);
     for (final hidden in [AppGlyphs.logs, AppGlyphs.requests]) {
       expectVariedGlyphSections(
-        [3, 5, 3],
+        [3, 6, 3],
         hidden: {hidden, AppGlyphs.keyboard, AppGlyphs.appsList},
       );
     }
@@ -422,7 +422,7 @@ void main() {
         .read(appSettingProvider.notifier)
         .update((s) => s.copyWith(developerMode: false));
     await tester.pumpAndSettle();
-    expectVariedGlyphSections([4, 6]);
+    expectVariedGlyphSections([4, 7]);
     expect(glyphToneOf(AppGlyphs.appsList), GlyphTone.connection);
   });
 
