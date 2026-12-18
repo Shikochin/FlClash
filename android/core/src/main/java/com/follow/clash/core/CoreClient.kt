@@ -178,39 +178,56 @@ class CoreClient(
     ): AutoCloseable {
         val sub = AtomicLong(-1)
         val closed = AtomicBoolean()
-        val lose = { if (!closed.getAndSet(true)) onLost() }
+        // Registration and teardown share this lock, so an answer landing as the watch
+        // times out either registers before teardown removes it or sees closed and
+        // registers nothing; onLost runs only after the watch is out of the map, so
+        // no event can reach the consumer once it has been reported lost.
+        val gate = Any()
+        val lose = {
+            val first = synchronized(gate) { !closed.getAndSet(true) }
+            if (first) onLost()
+        }
         val call =
             begin(method, params + ("credit" to INITIAL_CREDIT), onLost = lose) { live, callId, opened ->
                 val id = opened.get("sub").asLong
                 if (closed.get()) return@begin
                 opened.get("snapshot")?.takeUnless { it.isJsonNull }?.let(onSnapshot)
-                live.watches[id] =
-                    Watch(callId) { batch ->
-                        val elements = if (batch is JsonArray) batch.toList() else listOf(batch)
-                        elements.forEach(onEvent)
-                        notify(live, "\$/credit", mapOf("sub" to id, "n" to 1))
-                    }
-                sub.set(id)
-                if (closed.get()) live.watches.remove(id)
+                synchronized(gate) {
+                    if (closed.get()) return@begin
+                    live.watches[id] =
+                        Watch(callId) { batch ->
+                            val elements = if (batch is JsonArray) batch.toList() else listOf(batch)
+                            elements.forEach(onEvent)
+                            notify(live, "\$/credit", mapOf("sub" to id, "n" to 1))
+                        }
+                    sub.set(id)
+                }
             }
         call.result.whenComplete { _, error ->
             reportFailure(method, error)
             if (error != null) {
-                // Closed first: an answer registering the watch now either sees it or has set sub before it is read.
-                lose()
-                call.session?.let {
-                    it.endings.remove(call.id)
-                    it.watches.remove(sub.get())
-                }
+                val first =
+                    synchronized(gate) {
+                        val first = !closed.getAndSet(true)
+                        call.session?.let {
+                            it.endings.remove(call.id)
+                            it.watches.remove(sub.get())
+                        }
+                        first
+                    }
+                if (first) onLost()
             }
         }
         expire(call, method, asyncTimeoutMillis)
         return AutoCloseable {
-            if (closed.getAndSet(true)) return@AutoCloseable
+            val first = synchronized(gate) { !closed.getAndSet(true) }
+            if (!first) return@AutoCloseable
             call.result.complete(null)
             val live = call.session ?: return@AutoCloseable
-            live.endings.remove(call.id)
-            live.watches.remove(sub.get())
+            synchronized(gate) {
+                live.endings.remove(call.id)
+                live.watches.remove(sub.get())
+            }
             cancel(call)
         }
     }
