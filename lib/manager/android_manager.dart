@@ -112,7 +112,9 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
     final taken = await ref
         .read(setupActionProvider.notifier)
         .takeServiceStart();
-    if (taken) unawaited(app?.tip(currentAppLocalizations.startVpn));
+    if (taken && mounted) {
+      unawaited(app?.tip(ref.read(sharedStateProvider).startTip));
+    }
     return taken;
   }
 

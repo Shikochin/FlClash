@@ -628,10 +628,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'A multi-platform proxy client based on the Concord core, simple and easy to use, open-source and ad-free.';
 
   @override
-  String get startVpn => 'Starting VPN…';
+  String startTakeover(Object mode) {
+    return 'Starting $mode…';
+  }
 
   @override
-  String get stopVpn => 'Stopping VPN…';
+  String stopTakeover(Object mode) {
+    return 'Stopping $mode…';
+  }
 
   @override
   String get compatible => 'Compatibility mode';

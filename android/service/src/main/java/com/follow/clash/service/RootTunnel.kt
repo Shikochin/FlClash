@@ -103,7 +103,7 @@ internal class RootTunnel private constructor(
         if (reused != null) {
             thread(name = "root-policy-watch", isDaemon = true) {
                 while (!closing.get() && RootAccess.activeSince() != null && RootAccess.marker() == reused) {
-                    Thread.sleep(1000)
+                    Thread.sleep(15000)
                 }
                 if (!closing.get()) service.onTunnelLost(this)
             }

@@ -29,7 +29,7 @@ class RootPolicyTest {
     }
 
     private fun script(settings: VpnOptions = options) =
-        policy(settings).script("/data/app/test/lib/arm64/libflroot.so", "a".repeat(36))
+        policy(settings).script("/data/app/test/lib/arm64/libflroot.so", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
     @Test
     fun `tailnet routes precede the external table but core transport never loops`() {
@@ -104,7 +104,7 @@ class RootPolicyTest {
         listOf("127.0.0.1/32;echo", "example.com/8", "0.0.0.0/33", "::/129").forEach {
             assertThrows(IllegalArgumentException::class.java) { script(options.copy(routeAddress = listOf(it))) }
         }
-        assertThrows(IllegalArgumentException::class.java) { policy().script("bad", "a".repeat(36)) }
+        assertThrows(IllegalArgumentException::class.java) { policy().script("bad", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") }
     }
 
     @Test
@@ -358,7 +358,7 @@ class RootPolicyTest {
     fun `persistent policy keeps its fifo control and removes its pid on cleanup`() {
         val commands = policy().script(
             "/data/app/test/lib/arm64/libflroot.so",
-            "a".repeat(36),
+            "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
             "/data/user/0/test/files/root-tproxy.fifo",
             "/data/user/0/test/files/root-tproxy.pid",
         )
@@ -367,7 +367,12 @@ class RootPolicyTest {
         assertTrue(commands.contains("echo READY \$\$"))
         assertTrue(commands.contains("10215 <&3"))
         assertFalse(commands.contains("chown"))
-        assertTrue(commands.contains("while IFS= read -r action <&3; do\n  [ \"\$action\" = stop ] && break\ndone"))
+        assertTrue(commands.contains("read -r -t 300 action <&3"))
+        assertTrue(commands.contains("flock -n 0 <&9"))
+        assertTrue(commands.indexOf("stale_cleanup || exit 2") < commands.indexOf("existing="))
+        assertTrue(commands.contains("proto 242"))
+        assertTrue(commands.contains("watch_policy"))
+        assertFalse(commands.contains("route flush"))
         assertFalse(commands.contains("read stop || :"))
     }
 
@@ -377,7 +382,7 @@ class RootPolicyTest {
         val selected = RootPolicy(options.copy(accessControlProps = apps), 10215) {
             if (it == "com.android.vending") 10095 else 10116
         }
-        val commands = selected.script("/data/app/test/lib/arm64/libflroot.so", "a".repeat(36))
+        val commands = selected.script("/data/app/test/lib/arm64/libflroot.so", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
         assertTrue(commands.contains("for uid in 10095; do"))
         assertFalse(commands.contains("10116"))
         assertTrue(commands.contains("google_firewall_stop\n"))

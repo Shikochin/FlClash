@@ -74,6 +74,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     private var outstanding = 0
     private var failure: StartFailure? = null
     private var sequence = 0L
+    private var lastRootRecovery: Long? = null
     private val publications = MutableStateFlow<Observation?>(null)
     val changes = publications.asStateFlow()
 
@@ -178,10 +179,17 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
 
     fun handleBootCompleted() = systemAction(true, ::boot)
 
+    private fun takeoverTip(text: String, options: VpnOptions?): String = when (options?.let(ServiceMode::of)) {
+        ServiceMode.ROOT -> text.replace("VPN", "TProxy")
+        ServiceMode.VPN -> text.replace("TProxy", "VPN")
+        else -> text
+    }
+
     private fun systemAction(running: Boolean?, open: OpenRun = ::ordinary): Deferred<Unit> {
         var wake: ServiceChannel? = null
         var native: Deferred<Unit>? = null
         lateinit var stopping: Deferred<Boolean>
+        lateinit var stopTip: String
         val request = change {
             val channel = host.channel()?.takeUnless { it.detached }
             val start = running ?: !isRunRequested
@@ -189,7 +197,10 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
             if (start) {
                 if (open == ::boot && (isRunRequested || prior != null)) return CompletableDeferred(Unit)
                 if (isRunRequested && prior?.open != ::boot) return CompletableDeferred(Unit)
-            } else if (!isRunRequested && prior == null) return CompletableDeferred(Unit)
+            } else {
+                if (!isRunRequested && prior == null) return CompletableDeferred(Unit)
+                stopTip = takeoverTip(sharedState.stopTip, runtime?.options ?: sharedState.vpnOptions)
+            }
             replace(start).also { request ->
                 if (start) {
                     wake = channel
@@ -209,7 +220,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
             return CompletableDeferred(Unit)
         }
         return host.scope.async {
-            host.showToast(sharedState.stopTip)
+            host.showToast(stopTip)
             if (stopping.await()) notifyStopped(request)
         }
     }
@@ -248,6 +259,26 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         val (stopped, binding) = synchronized(runLock) {
             val revoked = runtime?.takeIf { it.run == run } ?: return CompletableDeferred(Unit)
             runtime = null
+            val request = revoked.satisfiedBy
+            val now = System.nanoTime()
+            if (ServiceMode.of(revoked.options) == ServiceMode.ROOT &&
+                request != null && isCurrent(request) && request.running &&
+                (lastRootRecovery?.let { now - it >= 60_000_000_000L } != false)
+            ) {
+                lastRootRecovery = now
+                return host.scope.async {
+                    if (!isCurrent(request)) return@async
+                    host.log("Root routing lost, recovering the current run")
+                    try {
+                        runStart(request, revoked.options, StartKind.RESTART)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        host.log("Root recovery failed: $error")
+                        abandon(request, StartFailure.ROOT_PROXY)
+                    }
+                }
+            }
             settleStopped(revoked.satisfiedBy) to runner.bindingIdentity
         }
         return host.scope.async {
@@ -256,7 +287,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
                 publish()
             }
             if (stopped != null) {
-                host.showToast(sharedState.stopTip)
+                host.showToast(takeoverTip(sharedState.stopTip, sharedState.vpnOptions))
                 notifyStopped(stopped)
             }
         }
@@ -483,7 +514,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
 
     private suspend fun setupCore(request: RunRequest, state: SharedState): Boolean {
         if (!transitionLock.withLock { isCurrent(request) }) return false
-        host.showToast(state.startTip)
+        host.showToast(takeoverTip(state.startTip, state.vpnOptions))
         return host.quickSetup(
             initParams(host.homeDirPath, host.sdkInt),
             Gson().toJson(state.setupParams),

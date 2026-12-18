@@ -286,15 +286,20 @@ SharedState sharedState(Ref ref) {
       ),
     ),
   );
+  final options = ref.watch(vpnOptionsProvider).value;
+  final mode = TrafficTakeoverMode.of(
+    enable: options?.enable ?? ref.watch(vpnSettingProvider).enable,
+    rootTun: options?.rootTun ?? ref.watch(vpnSettingProvider).rootTun,
+  ).label;
   return SharedState(
     currentProfileName: currentProfileName,
     onlyStatisticsProxy: appSetting.onlyStatisticsProxy,
     showStopAction: appSetting.showStopAction,
     stopText: currentAppLocalizations.stop,
-    stopTip: currentAppLocalizations.stopVpn,
-    startTip: currentAppLocalizations.startVpn,
+    stopTip: currentAppLocalizations.stopTakeover(mode),
+    startTip: currentAppLocalizations.startTakeover(mode),
     setupParams: ref.watch(setupParamsProvider),
-    vpnOptions: ref.watch(vpnOptionsProvider).value,
+    vpnOptions: options,
     mitm: ref.watch(
       patchClashConfigProvider.select((config) => config.mitm.enable),
     ),

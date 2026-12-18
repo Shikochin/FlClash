@@ -719,6 +719,23 @@ class ServiceStateMachineTest {
     }
 
     @Test
+    fun `root loss recovers once without a restart loop`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val machine = host.machine
+        machine.sync(configuredState().copy(vpnOptions = vpnOptions().copy(rootTun = true)))
+        machine.startAsFlutter().await()
+        val first = requireNotNull(host.service.revoke())
+        machine.deliverRevoke(first)
+        assertEquals(2, host.service.starts)
+        assertEquals(ServiceMode.ROOT, host.runtime?.options?.let(ServiceMode::of))
+        machine.deliverRevoke(first)
+        assertEquals(2, host.service.starts)
+        machine.deliverRevoke(requireNotNull(host.service.revoke()))
+        host.assertDown()
+        assertEquals(2, host.service.starts)
+    }
+
+    @Test
     fun `a fresh root daemon reapplies the synced profile only once before retrying`() = runTest {
         val host = FakeHost(backgroundScope)
         val machine = host.machine
@@ -1083,6 +1100,17 @@ class ServiceStateMachineTest {
 
         assertEquals(listOf("Stopping..."), host.toasts)
         assertEquals(1, host.stopCalls)
+    }
+
+    @Test
+    fun `stop toast uses active takeover even with legacy VPN labels`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val machine = host.machine
+        machine.sync(configuredState().copy(vpnOptions = vpnOptions().copy(rootTun = true)))
+        machine.startAsFlutter().await()
+        machine.sync(configuredState().copy(stopTip = "Stopping VPN…"))
+        machine.handleStopAction().await()
+        assertEquals(listOf("Stopping TProxy…"), host.toasts)
     }
 
     @Test

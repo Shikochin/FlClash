@@ -627,10 +627,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Многоплатформенный прокси-клиент на основе ядра Concord: простой и удобный, с открытым исходным кодом и без рекламы.';
 
   @override
-  String get startVpn => 'Запуск VPN…';
+  String startTakeover(Object mode) {
+    return 'Запуск $mode…';
+  }
 
   @override
-  String get stopVpn => 'Остановка VPN…';
+  String stopTakeover(Object mode) {
+    return 'Остановка $mode…';
+  }
 
   @override
   String get compatible => 'Режим совместимости';

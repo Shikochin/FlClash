@@ -172,6 +172,7 @@ object NetworkObserver {
         val next = preferred?.let { PhysicalNetwork(it.key, it.value.addresses) }
         if (next != physical) {
             physical = next
+            RootAccess.checkPolicy()
             listeners.forEach { it() }
         }
         val network = preferred?.key ?: return

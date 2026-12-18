@@ -206,7 +206,13 @@ object RootAccess {
         Os.mkfifo(policyControl.path, 384)
     }
 
-    fun stopPolicy() {
+    fun stopPolicy() = signalPolicy("stop")
+
+    fun checkPolicy() {
+        if (daemonConnected && policyPid.exists()) signalPolicy("check")
+    }
+
+    private fun signalPolicy(action: String) {
         var descriptor: FileDescriptor? = null
         try {
             descriptor = Os.open(
@@ -215,7 +221,8 @@ object RootAccess {
                 0,
             )
             check(OsConstants.S_ISFIFO(Os.fstat(descriptor).st_mode))
-            Os.write(descriptor, "stop\n".toByteArray(), 0, 5)
+            val bytes = "$action\n".toByteArray()
+            Os.write(descriptor, bytes, 0, bytes.size)
         } catch (_: Exception) {
         } finally {
             descriptor?.let { runCatching { Os.close(it) } }

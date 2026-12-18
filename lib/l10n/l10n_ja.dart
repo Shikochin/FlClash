@@ -614,10 +614,14 @@ class AppLocalizationsJa extends AppLocalizations {
       'Concord コアベースのマルチプラットフォーム対応プロキシクライアント。シンプルで使いやすく、オープンソースで広告もありません。';
 
   @override
-  String get startVpn => 'VPNを起動しています…';
+  String startTakeover(Object mode) {
+    return '$modeを起動しています…';
+  }
 
   @override
-  String get stopVpn => 'VPNを停止しています…';
+  String stopTakeover(Object mode) {
+    return '$modeを停止しています…';
+  }
 
   @override
   String get compatible => '互換モード';

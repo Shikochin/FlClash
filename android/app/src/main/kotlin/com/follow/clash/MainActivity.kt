@@ -5,6 +5,7 @@ import com.follow.clash.plugins.BatteryPlugin
 import com.follow.clash.plugins.LinkPlugin
 import com.follow.clash.plugins.ServicePlugin
 import com.follow.clash.plugins.WifiSsidPlugin
+import com.follow.clash.service.RootAccess
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -17,6 +18,11 @@ class MainActivity : FlutterActivity() {
         flutterEngine.plugins.add(ServicePlugin())
         flutterEngine.plugins.add(WifiSsidPlugin())
         ServiceState.attachFlutterEngine(flutterEngine)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        RootAccess.checkPolicy()
     }
 
     override fun onDestroy() {

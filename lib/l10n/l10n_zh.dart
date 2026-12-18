@@ -610,10 +610,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desc => '基于 Concord 内核的多平台代理客户端，简单易用，开源无广告。';
 
   @override
-  String get startVpn => '正在启动VPN…';
+  String startTakeover(Object mode) {
+    return '正在启动 $mode…';
+  }
 
   @override
-  String get stopVpn => '正在停止VPN…';
+  String stopTakeover(Object mode) {
+    return '正在停止 $mode…';
+  }
 
   @override
   String get compatible => '兼容模式';

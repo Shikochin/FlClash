@@ -62,7 +62,7 @@ internal class RootPolicy(
 
     val fingerprint: String by lazy {
         val effective = listOf(
-            "v7", googleUids, accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
+            "v8", googleUids, accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
             options.tunMtu, options.congestionController,
         ).joinToString("|")
         MessageDigest.getInstance("SHA-256").digest(effective.toByteArray())
@@ -93,21 +93,26 @@ internal class RootPolicy(
             family to "${cidr.address.hostAddress}/${cidr.prefixLength}"
         }.distinct()
         require(routes.isNotEmpty()) { "No root proxy routes" }
-        val pin = "/sys/fs/bpf/flclash_${socket.replace("-", "")}"
+        val token = socket.replace("-", "")
+        if (controlPath != null) require(token.matches(Regex("[0-9a-f]{32}")))
+        val pin = "/sys/fs/bpf/flclash_$token"
+        val comment = if (controlPath == null) "" else "-m comment --comment flclash_${owner}_$token "
+        val protocolTag = if (controlPath == null) "" else " proto 242"
         val uids = ranges.joinToString(",") { "${it.first}-${it.last}" }
         val match = "-m bpf --object-pinned $pin"
         val mark = "0x40000000/0x40000000"
         val changes = mutableListOf<Pair<String, String>>()
         fun rule(tool: String, target: String) {
-            changes += "$tool -I $target" to "$tool -D $target"
+            val tagged = target.replace("-j ", "${comment}-j ")
+            changes += "$tool -I $tagged" to "$tool -D $tagged"
         }
         fun uidRule(tool: String, table: String, before: String, after: String) {
-            val args = "'$before' '$after'"
+            val args = "'$before' '$comment$after'"
             changes += "uid_rule $tool $table -I $args" to "uid_rule $tool $table -D $args"
         }
         changes += "pin_filter" to "unpin_filter"
         for ((family, route) in routes) {
-            val entry = "local $route dev lo table $table"
+            val entry = "local $route dev lo table $table$protocolTag"
             changes += "ip -$family route add $entry" to "ip -$family route del $entry"
         }
         val protocols = listOf("tcp", "udp")
@@ -143,6 +148,7 @@ internal class RootPolicy(
             appendLine("set -e")
             appendLine("export PATH=/system/bin:/system/xbin")
             if (controlPath != null) appendLine("exec 3<> '$controlPath'")
+            if (controlPath != null) appendLine(RootRecovery.prepare(owner, token, table, priority))
             for (family in 4..6 step 2) {
                 appendLine("existing=\$(ip -$family rule show)")
                 appendLine("if echo \"\$existing\" | grep -Eq '^$priority:|lookup $table( |$)'; then exit 2; fi")
@@ -253,20 +259,21 @@ internal class RootPolicy(
             if (pidPath != null) appendLine("log -p e -t FlClashRoot 'Routing cleanup failed after retry' || :")
             appendLine("exit 3")
             appendLine("fi")
+            if (controlPath != null) appendLine("rm -f \"\$state/owner\"")
             if (pidPath != null) appendLine("rm -f '$pidPath'")
             appendLine("}")
             appendLine("trap cleanup EXIT")
             appendLine("trap 'exit 1' HUP INT TERM")
+            if (controlPath != null) appendLine(RootRecovery.begin(routes, token))
             changes.forEachIndexed { i, (apply, _) ->
                 appendLine(apply)
                 appendLine("count=${i + 1}")
             }
             if (googleUids.isNotEmpty()) appendLine("google_firewall_start")
             if (controlPath != null) {
+                appendLine(RootRecovery.monitor(owner, pin, routes.map { it.first }.distinct(), listen6))
                 appendLine("echo READY \$\$ $fingerprint \$matcher")
-                appendLine("while IFS= read -r action <&3; do")
-                appendLine("  [ \"\$action\" = stop ] && break")
-                appendLine("done")
+                appendLine("watch_policy")
             } else {
                 appendLine("echo READY \$matcher")
                 appendLine("read stop || :")

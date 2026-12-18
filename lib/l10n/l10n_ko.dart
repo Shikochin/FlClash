@@ -613,10 +613,14 @@ class AppLocalizationsKo extends AppLocalizations {
       'Concord 코어 기반의 멀티 플랫폼 프록시 클라이언트로, 간편하게 사용할 수 있으며 오픈 소스이고 광고가 없습니다.';
 
   @override
-  String get startVpn => 'VPN 시작 중…';
+  String startTakeover(Object mode) {
+    return '$mode 시작 중…';
+  }
 
   @override
-  String get stopVpn => 'VPN 중지 중…';
+  String stopTakeover(Object mode) {
+    return '$mode 중지 중…';
+  }
 
   @override
   String get compatible => '호환 모드';

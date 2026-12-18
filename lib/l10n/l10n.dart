@@ -1266,17 +1266,17 @@ abstract class AppLocalizations {
   /// **'A multi-platform proxy client based on the Concord core, simple and easy to use, open-source and ad-free.'**
   String get desc;
 
-  /// No description provided for @startVpn.
+  /// No description provided for @startTakeover.
   ///
   /// In en, this message translates to:
-  /// **'Starting VPN…'**
-  String get startVpn;
+  /// **'Starting {mode}…'**
+  String startTakeover(Object mode);
 
-  /// No description provided for @stopVpn.
+  /// No description provided for @stopTakeover.
   ///
   /// In en, this message translates to:
-  /// **'Stopping VPN…'**
-  String get stopVpn;
+  /// **'Stopping {mode}…'**
+  String stopTakeover(Object mode);
 
   /// No description provided for @compatible.
   ///
