@@ -163,8 +163,9 @@ map_error:
 struct request {
     uint16_t port;
     uint8_t address[16];
+    uint8_t scope[4];
 };
-_Static_assert(sizeof(struct request) == 18, "unexpected request padding");
+_Static_assert(sizeof(struct request) == 22, "unexpected request padding");
 
 static int enable(int fd, int level, int option) {
     const int yes = 1;
@@ -198,6 +199,7 @@ static int prepare(int fd, const struct request *req, uid_t owner) {
         if (enable(fd, IPPROTO_IPV6, IPV6_TRANSPARENT)) return errno;
         if (protocol == IPPROTO_UDP && !req->port && enable(fd, IPPROTO_IPV6, IPV6_RECVORIGDSTADDR)) return errno;
         v6->sin6_port = req->port;
+        memcpy(&v6->sin6_scope_id, req->scope, 4);
         memcpy(&v6->sin6_addr, req->address, 16);
         if (req->port && (IN6_IS_ADDR_UNSPECIFIED(&v6->sin6_addr) || IN6_IS_ADDR_LOOPBACK(&v6->sin6_addr)
             || IN6_IS_ADDR_MULTICAST(&v6->sin6_addr) || IN6_IS_ADDR_V4MAPPED(&v6->sin6_addr))) return EINVAL;

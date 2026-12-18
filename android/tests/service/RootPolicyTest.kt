@@ -372,6 +372,11 @@ class RootPolicyTest {
         assertTrue(commands.indexOf("stale_cleanup || exit 2") < commands.indexOf("existing="))
         assertTrue(commands.contains("proto 242"))
         assertTrue(commands.contains("watch_policy"))
+        assertTrue(commands.contains("dns-on|dns-off"))
+        assertTrue(commands.contains("-m owner ! --uid-owner 10215"))
+        assertTrue(commands.contains("--on-port 15772"))
+        assertTrue(commands.contains("dns_routes_remove"))
+        assertFalse(commands.contains("--dport 53 -m owner ! --uid-owner 10215 -m comment --comment \"\$tag\" -j REJECT"))
         assertFalse(commands.contains("route flush"))
         assertFalse(commands.contains("read stop || :"))
     }

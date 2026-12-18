@@ -206,6 +206,14 @@ object RootAccess {
         Os.mkfifo(policyControl.path, 384)
     }
 
+    fun refreshDns() {
+        val mode = runCatching {
+            File(app.filesDir, "adblock.txt").bufferedReader().use { it.readLine() }
+        }.getOrNull()
+        val enabled = mode in setOf("both", "dns", "zero-both", "zero-dns", "connections", "none")
+        signalPolicy(if (enabled) "dns-on" else "dns-off")
+    }
+
     fun stopPolicy() = signalPolicy("stop")
 
     fun checkPolicy() {

@@ -62,7 +62,7 @@ internal class RootPolicy(
 
     val fingerprint: String by lazy {
         val effective = listOf(
-            "v8", googleUids, accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
+            "v10", googleUids, accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
             options.tunMtu, options.congestionController,
         ).joinToString("|")
         MessageDigest.getInstance("SHA-256").digest(effective.toByteArray())
@@ -244,6 +244,7 @@ internal class RootPolicy(
             appendLine("  fi")
             appendLine("}")
             if (googleUids.isNotEmpty()) appendLine(GoogleFirewall.script(googleUids))
+            if (controlPath != null) appendLine(RootRecovery.globalDns(owner))
             appendLine("count=0")
             appendLine("undo() { \"\$@\" || \"\$@\" || failed=1; }")
             appendLine("cleanup() {")
@@ -251,6 +252,7 @@ internal class RootPolicy(
             if (pidPath != null) {
                 appendLine("exec >/dev/null 2>&1")
             }
+            if (controlPath != null) appendLine("dns_remove || failed=1")
             if (googleUids.isNotEmpty()) appendLine("google_firewall_stop")
             for (i in changes.indices.reversed()) {
                 appendLine("if [ \"\$count\" -gt $i ]; then undo ${changes[i].second}; fi")

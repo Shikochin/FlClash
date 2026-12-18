@@ -2,6 +2,7 @@ package com.follow.clash.service
 
 import android.net.LocalServerSocket
 import android.net.LocalSocket
+import android.os.FileObserver
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
@@ -99,8 +100,21 @@ internal class RootTunnel private constructor(
         }
     }
 
+    @Suppress("DEPRECATION")
+    private val dnsObserver = object : FileObserver(service.filesDir.path, FileObserver.MOVED_TO or FileObserver.CLOSE_WRITE or FileObserver.DELETE) {
+        override fun onEvent(event: Int, path: String?) {
+            if (path == "adblock.txt" && !closing.get()) RootAccess.refreshDns()
+        }
+    }
+
+    private fun watchDns() {
+        dnsObserver.startWatching()
+        RootAccess.refreshDns()
+    }
+
     override fun attach() {
         if (reused != null) {
+            watchDns()
             thread(name = "root-policy-watch", isDaemon = true) {
                 while (!closing.get() && RootAccess.activeSince() != null && RootAccess.marker() == reused) {
                     Thread.sleep(15000)
@@ -131,10 +145,12 @@ internal class RootTunnel private constructor(
         // Write the marker as the app. The privileged shell never writes or
         // changes ownership of a path in the writable app data directory.
         RootAccess.policyPid.writeText(requireNotNull(marker))
+        watchDns()
     }
 
     private fun closeShell() {
         closing.set(true)
+        dnsObserver.stopWatching()
         if (reused != null) {
             if (RootAccess.marker() != reused) return
             RootAccess.stopPolicy()

@@ -47,7 +47,24 @@ internal object RootRecovery {
             $1==p && $2=="from" && $3=="all" && $4=="fwmark" && $5=="0x40000000/0x40000000" && $6=="lookup" && $7==t && NF==7 {print "owned"; next}
             $1==p {print "conflict"}'
         }
+        dns_routes_remove() {
+          [ -e "$state/dns-owned" ] || return 0
+          for f in 4 6; do
+            if ip -$f rule show pref 10999 | grep -q 'fwmark 0x20000000/0x20000000 lookup 49822'; then
+              ip -$f rule del pref 10999 fwmark 0x20000000/0x20000000 lookup 49822 || return 1
+            fi
+            if ip -$f route show table 49822 proto 242 | grep -q '^local default dev lo '; then
+              ip -$f route del local default dev lo table 49822 proto 242 || return 1
+            fi
+          done
+          ip -6 route show table 49822 proto 242 | awk '$1=="local" && $2=="fe80::/10" && $3=="dev" {for (i=5;i<NF;i++) if ($i=="metric") print $4,$(i+1)}' |
+          while read -r dev metric; do
+            ip -6 route del local fe80::/10 dev "$dev" metric "$metric" table 49822 proto 242 || exit 1
+          done || return 1
+          rm -f "$state/dns-owned"
+        }
         stale_cleanup() {
+          dns_routes_remove || return 1
           read -r previous <"$state/owner" || return 1
           echo "$previous" | grep -Eq '^[0-9a-f]{32}$' || return 1
           for t in iptables ip6tables; do
@@ -77,6 +94,65 @@ internal object RootRecovery {
         appendLine("echo '$token' >\"\$state/owner\"")
     }
 
+    fun globalDns(owner: Int) = $$"""
+        dns_state=off
+        dns_rule() {
+          if [ "$4" = out ]; then
+            "$1" -w 2 -t mangle "$2" OUTPUT ! -o lo -p "$3" --dport 53 -m owner ! --uid-owner $$owner -m comment --comment "$tag" -j MARK --set-xmark 0x20000000/0x20000000
+          elif [ "$4" = reply ]; then
+            "$1" -w 2 -t mangle "$2" OUTPUT -o lo -p tcp --sport 53 -m owner --uid-owner $$owner -m mark --mark 0x20000000/0x20000000 -m comment --comment "$tag" -j MARK --set-xmark 0/0x20000000
+          else
+            host=127.0.0.1
+            [ "$1" != ip6tables ] || host=::1
+            "$1" -w 2 -t mangle "$2" PREROUTING -i lo -p "$3" --dport 53 -m mark --mark 0x20000000/0x60000000 -m comment --comment "$tag" -j TPROXY --on-ip "$host" --on-port 15772 --tproxy-mark 0x20000000/0x20000000
+          fi
+        }
+        dns_links() {
+          ip -6 -o addr show scope link | awk '$3=="inet6" && $2 !~ /^(dummy|ifb|lo$)/ {sub(/:$/,"",$1);sub(/@.*/,"",$2);print $1,$2}' |
+          while read -r idx dev; do
+            ip -6 route replace local fe80::/10 dev "$dev" metric "$((2000+idx))" table 49822 proto 242 2>/dev/null || :
+          done
+        }
+        dns_rules() {
+          for family in iptables ip6tables; do
+            for pair in tcp:reply tcp:in udp:in tcp:out udp:out; do
+              proto=${pair%:*}
+              side=${pair#*:}
+              if [ "$1" = on ]; then
+                dns_rule "$family" -I "$proto" "$side" || return 1
+              elif dns_rule "$family" -C "$proto" "$side" 2>/dev/null; then
+                dns_rule "$family" -D "$proto" "$side" || return 1
+              fi
+            done
+          done
+        }
+        dns_remove() {
+          [ "$dns_state" = off ] && return 0
+          dns_rules off || return 1
+          dns_routes_remove || return 1
+          dns_state=off
+        }
+        dns_change() {
+          [ "$1" != "$dns_state" ] || return 0
+          if [ "$1" = on ]; then
+            for f in 4 6; do
+              [ -z "$(ip -$f rule show pref 10999)" ] && [ -z "$(ip -$f route show table 49822 2>/dev/null)" ] || return 1
+            done
+            dns_state=on
+            : > "$state/dns-owned"
+            for f in 4 6; do
+              ip -$f route add local default dev lo table 49822 proto 242 || return 1
+              ip -$f rule add pref 10999 fwmark 0x20000000/0x20000000 lookup 49822 || return 1
+            done
+            dns_links
+            dns_rules on || return 1
+          else
+            dns_remove || return 1
+          fi
+          for t in iptables ip6tables; do tagged "$t" "$tag" >"$state/$t" || return 1; done
+        }
+    """.trimIndent()
+
     fun monitor(owner: Int, pin: String, families: List<Int>, listen6: Boolean) = $$"""
         families='$${families.joinToString(" ")}'
         snapshot() {
@@ -94,6 +170,7 @@ internal object RootRecovery {
           ' /proc/net/tcp /proc/net/udp /proc/net/tcp6 /proc/net/udp6
         }
         check_policy() {
+          if [ "$dns_state" = on ]; then dns_links; fi
           if ! listening; then
             sleep 1
             listening || { log -p e -t FlClashRoot 'Missing proxy listeners'; return 1; }
@@ -131,6 +208,9 @@ internal object RootRecovery {
               action=check
             fi
             [ "$action" = stop ] && return 0
+            case "$action" in
+              dns-on|dns-off) dns_change "${action#dns-}" || return 1; continue ;;
+            esac
             [ "$action" = check ] || continue
             [ $((SECONDS-last)) -ge 15 ] || continue
             last=$SECONDS
