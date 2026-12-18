@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.6.4 (2026-12-18)
+
+**Features**
+
+- **tools** Add ad filter subscriptions and controls (4752317)
+
 ## v0.9.6.3 (2026-12-18)
 
 **Features**

@@ -2,6 +2,24 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.6.4",
+      "tag": "v0.9.6.4",
+      "date": "2026-12-18",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "4752317",
+              "scope": "tools",
+              "text": "Add ad filter subscriptions and controls"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.6.3",
       "tag": "v0.9.6.3",
       "date": "2026-12-18",
