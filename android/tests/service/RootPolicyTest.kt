@@ -370,4 +370,18 @@ class RootPolicyTest {
         assertTrue(commands.contains("while IFS= read -r action <&3; do\n  [ \"\$action\" = stop ] && break\ndone"))
         assertFalse(commands.contains("read stop || :"))
     }
+
+    @Test
+    fun `google firewall follows the root app selection and cleanup`() {
+        val apps = options.accessControlProps.copy(enable = true, acceptList = listOf("com.android.vending"))
+        val selected = RootPolicy(options.copy(accessControlProps = apps), 10215) {
+            if (it == "com.android.vending") 10095 else 10116
+        }
+        val commands = selected.script("/data/app/test/lib/arm64/libflroot.so", "a".repeat(36))
+        assertTrue(commands.contains("for uid in 10095; do"))
+        assertFalse(commands.contains("10116"))
+        assertTrue(commands.contains("google_firewall_stop\n"))
+        assertTrue(commands.contains("google_firewall_start\necho READY"))
+        assertFalse(script().contains("google_firewall_start"))
+    }
 }
