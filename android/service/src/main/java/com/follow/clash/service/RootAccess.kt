@@ -253,7 +253,20 @@ object RootAccess {
         check(suGranted()) { "Root permission required" }
         val args = command(app, socket, options)
         val process = try {
-            ProcessBuilder("su", "-c", args).redirectErrorStream(true).start()
+            val started = ProcessBuilder(
+                "su",
+                "-c",
+                if (options != null) RootPolicyLauncher.command else args,
+            ).redirectErrorStream(true).start()
+            if (options != null) {
+                try {
+                    RootPolicyLauncher.send(started.outputStream, args)
+                } catch (error: Exception) {
+                    started.destroy()
+                    throw error
+                }
+            }
+            started
         } catch (error: java.io.IOException) {
             record("su", false)
             throw error

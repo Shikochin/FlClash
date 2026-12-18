@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <sys/prctl.h>
 #include <linux/bpf.h>
+#include <linux/capability.h>
 #include <sys/syscall.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -193,7 +194,7 @@ static int drop_to_app(uid_t uid) {
 
 static int worker(int sock, uid_t uid) {
     if (drop_to_app(uid)) return 1;
-    prctl(PR_SET_NAME, "flclash-core", 0, 0, 0);
+    prctl(PR_SET_NAME, "concord-worker", 0, 0, 0);
     char path[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", path, sizeof(path)-1);
     if (n <= 0 || n >= sizeof(path)-1) return 1;
@@ -209,16 +210,75 @@ static int worker(int sock, uid_t uid) {
     return run(sock);
 }
 
-static int run_daemon(const char *name, const char *owner_arg) {
+static void scrub_arguments(int argc, char **argv, const char *name) {
+    if (argc <= 0 || argv == NULL || argv[0] == NULL) return;
+    size_t visible = strlen(argv[0]);
+    if (visible > strlen(name)) visible = strlen(name);
+    for (int i = 0; i < argc; i++) {
+        if (argv[i] != NULL) memset(argv[i], 0, strlen(argv[i]));
+    }
+    memcpy(argv[0], name, visible);
+}
+
+static int set_filesystem_ids(uid_t uid) {
+    syscall(__NR_setfsgid, uid);
+    if ((gid_t)syscall(__NR_setfsgid, (gid_t)-1) != uid) return -1;
+    syscall(__NR_setfsuid, uid);
+    if ((uid_t)syscall(__NR_setfsuid, (uid_t)-1) != uid) return -1;
+    return 0;
+}
+
+// Keep the daemon out of App UID sweeps while its files and sockets stay owned by the App.
+static int elevate_daemon(uid_t uid) {
+    if (uid % 100000 < 10000 || uid % 100000 >= 99000) return 1;
+    gid_t groups[] = {3003}; // AID_INET
+    if (setgroups(1, groups) || set_filesystem_ids(uid)) return fail("daemon ids");
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) ||
+        prctl(PR_SET_KEEPCAPS, 0, 0, 0, 0)) return fail("daemon privileges");
+    struct __user_cap_header_struct header = {
+        .version = _LINUX_CAPABILITY_VERSION_3,
+        .pid = 0,
+    };
+    struct __user_cap_data_struct caps[2] = {{0}};
+    if (syscall(__NR_capset, &header, caps) < 0) return fail("daemon capabilities");
+    if (getuid() != 0 || geteuid() != 0) return fail("daemon identity");
+    return 0;
+}
+
+static int write_cgroup_pid(const char *dir) {
+    char path[PATH_MAX];
+    int length = snprintf(path, sizeof(path), "%s/cgroup.procs", dir);
+    if (length <= 0 || (size_t)length >= sizeof(path)) return -1;
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    char pid[32];
+    int size = snprintf(pid, sizeof(pid), "%d\n", getpid());
+    ssize_t written = size > 0 ? write(fd, pid, (size_t)size) : -1;
+    int saved = errno;
+    close(fd);
+    errno = saved;
+    return written == size ? 0 : -1;
+}
+
+static void leave_app_cgroup(void) {
+    if (write_cgroup_pid("/sys/fs/cgroup") == 0) return;
+    const char *path = "/sys/fs/cgroup/concord-daemon";
+    if (mkdir(path, 0755) == 0 || errno == EEXIST) write_cgroup_pid(path);
+}
+
+static int run_daemon(const char *raw_name, const char *owner_arg, int argc, char **argv) {
     char *end;
     errno = 0;
     unsigned long parsed = strtoul(owner_arg, &end, 10);
     if (errno || parsed > UINT_MAX || *owner_arg == 0 || *end != 0 || parsed % 100000 < 10000 ||
-        parsed % 100000 >= 99000 || strlen(name) == 0 ||
-        strlen(name) >= sizeof(((struct sockaddr_un *)0)->sun_path) - 1) return 1;
+        parsed % 100000 >= 99000 || strlen(raw_name) == 0 ||
+        strlen(raw_name) >= sizeof(((struct sockaddr_un *)0)->sun_path) - 1) return 1;
     uid_t owner = (uid_t)parsed;
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
-    size_t len = strlen(name);
+    size_t len = strlen(raw_name);
+    char name[sizeof(addr.sun_path) - 1];
+    memcpy(name, raw_name, len + 1);
+    scrub_arguments(argc, argv, "concord-daemon");
     memcpy(addr.sun_path + 1, name, len);
     int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (sock < 0) return fail("daemon socket");
@@ -260,9 +320,10 @@ static int run_daemon(const char *name, const char *owner_arg) {
         dup2(nullfd, STDERR_FILENO);
         if (nullfd > STDERR_FILENO) close(nullfd);
     }
-    // SO_PEERCRED records the listener credentials at listen(). Drop before dlopen.
-    if (drop_to_app(owner)) _exit(1);
-    prctl(PR_SET_NAME, "flclash-root", 0, 0, 0);
+    leave_app_cgroup();
+    // SO_PEERCRED records the listener credentials at listen(). Keep App filesystem ownership.
+    if (elevate_daemon(owner)) _exit(1);
+    prctl(PR_SET_NAME, "concord-daemon", 0, 0, 0);
     char path[PATH_MAX];
     ssize_t count = readlink("/proc/self/exe", path, sizeof(path) - 1);
     if (count <= 0 || count >= (ssize_t)sizeof(path) - 1) _exit(1);
@@ -321,20 +382,30 @@ int main(int argc, char **argv) {
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--pin"))
         return pin_filter(argv[2], argv[3]);
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--daemon"))
-        return run_daemon(argv[2], argv[3]);
+        return run_daemon(argv[2], argv[3], argc, argv);
     int standalone = argc == 4 && !strcmp(argv[1], "--worker");
-    if (standalone) { argv++; argc--; }
+    const char *socket_arg = standalone ? argv[2] : (argc == 3 ? argv[1] : NULL);
+    const char *owner_arg = standalone ? argv[3] : (argc == 3 ? argv[2] : NULL);
+    if (socket_arg == NULL || owner_arg == NULL || getuid() != 0 ||
+        strlen(socket_arg) >= sizeof(((struct sockaddr_un *)0)->sun_path) - 1) return 1;
+    char *owner_end;
+    errno = 0;
+    unsigned long expected = strtoul(owner_arg, &owner_end, 10);
+    if (errno || *owner_arg == 0 || *owner_end != 0 || expected > UINT_MAX) return 1;
+    char socket_name[sizeof(((struct sockaddr_un *)0)->sun_path) - 1];
+    memcpy(socket_name, socket_arg, strlen(socket_arg) + 1);
+    scrub_arguments(argc, argv, standalone ? "concord-worker" : "concord-broker");
+    prctl(PR_SET_NAME, standalone ? "concord-worker" : "concord-broker", 0, 0, 0);
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
-    if (argc != 3 || getuid() != 0 || strlen(argv[1]) >= sizeof(addr.sun_path) - 1) return 1;
-    size_t len = strlen(argv[1]);
-    memcpy(addr.sun_path + 1, argv[1], len);
+    size_t len = strlen(socket_name);
+    memcpy(addr.sun_path + 1, socket_name, len);
     int sock = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (sock < 0 || connect(sock, (struct sockaddr *)&addr,
                            offsetof(struct sockaddr_un, sun_path) + 1 + len)) return fail("connect");
     struct ucred peer;
     socklen_t size = sizeof(peer);
     if (getsockopt(sock, SOL_SOCKET, SO_PEERCRED, &peer, &size) ||
-        peer.uid != strtoul(argv[2], NULL, 10)) return 1;
+        peer.uid != (uid_t)expected) return 1;
 
     if (standalone) return worker(sock, peer.uid);
     int pair[2];

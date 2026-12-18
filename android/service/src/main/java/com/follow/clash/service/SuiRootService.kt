@@ -45,8 +45,19 @@ class SuiRootService(private val context: Context) : IRootProxy.Stub() {
             val options = if (optionsJson.isEmpty()) null else Gson().fromJson(optionsJson, VpnOptions::class.java)
             val command = RootAccess.command(context, socketName, options)
             val process = if (options != null) {
-                ProcessBuilder("/system/bin/setsid", "/system/bin/sh", "-c", command)
-                    .redirectErrorStream(true).start()
+                val started = ProcessBuilder(
+                    "/system/bin/setsid",
+                    "/system/bin/sh",
+                    "-c",
+                    RootPolicyLauncher.command,
+                ).redirectErrorStream(true).start()
+                try {
+                    RootPolicyLauncher.send(started.outputStream, command)
+                } catch (error: Exception) {
+                    started.destroy()
+                    throw error
+                }
+                started
             } else {
                 ProcessBuilder("/system/bin/sh", "-c", command).redirectErrorStream(true).start()
             }
