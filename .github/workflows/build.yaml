@@ -43,7 +43,7 @@ permissions:
   contents: read
 
 env:
-  IS_STABLE: ${{ !contains(github.ref, '-') }}
+  IS_STABLE: ${{ github.ref_type == 'tag' && !contains(github.ref, '-') }}
   # See CI Caches in .agents/commands.md.
   BRANCH_CACHE: ${{ !startsWith(github.ref, 'refs/tags/') }}
   FLUTTER_VERSION: '3.50.2'
@@ -314,7 +314,7 @@ jobs:
   version:
     name: Version
     # Releases publish where the release links point: the public repository.
-    if: &release github.repository == 'Shikochin/FlClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'Shikochin/FlClash' && github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.tag.outputs.version }}
@@ -326,16 +326,19 @@ jobs:
           sparse-checkout-cone-mode: false
 
       # Android refuses a lower versionCode, so the clock-based build number never drops below pubspec's.
-      - name: Resolve the version from the tag
+      - name: Resolve the Android version
         id: tag
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            name="$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)"
+          elif [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
+            name="$(cut -d. -f1-3 <<<"${BASH_REMATCH[1]}")"
+          else
             echo "::error::$TAG is neither vX.Y.Z[.R] nor vX.Y.Z[.R]-pre.N[+M]"
             exit 1
           fi
-          name="$(cut -d. -f1-3 <<<"${BASH_REMATCH[1]}")"
           committed="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
           build="$(date -u +%Y%m%d%H)"
           if ((build <= ${committed:-0})); then
@@ -346,7 +349,6 @@ jobs:
 
   build:
     name: Android
-    if: *release
     needs: version
     runs-on: ubuntu-latest
     steps:
@@ -355,7 +357,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Apply the tag's version
+      - name: Apply the Android version
         shell: bash
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -364,6 +366,7 @@ jobs:
           mv pubspec.yaml.tmp pubspec.yaml
 
       - name: Setup Android Signing
+        if: &release github.repository == 'Shikochin/FlClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
           SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -415,14 +418,43 @@ jobs:
         # `dart run` first runs every build hook for this runner, Linux GTK and the Go core included; the packager builds them for the target itself.
         run: dart tool/package.dart android ${{ env.IS_STABLE == 'true' && '--env stable' || '' }} -v
 
-      - name: Upload
+      - name: Upload release bundle
+        if: *release
         uses: actions/upload-artifact@v4
         with:
           name: artifact-android
           path: ./dist
           overwrite: true
 
+      - name: Upload arm64 APK
+        if: github.ref_type == 'branch'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/FlClash-*-android-arm64.apk
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload armv7 APK
+        if: github.ref_type == 'branch'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/FlClash-*-android-armv7.apk
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload amd64 APK
+        if: github.ref_type == 'branch'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/FlClash-*-android-amd64.apk
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
   upload:
+    if: *release
     permissions:
       contents: write
     needs: [ version, build, dart, plugins, android, rust, rust-core ]
