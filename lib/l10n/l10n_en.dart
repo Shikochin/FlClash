@@ -26,6 +26,63 @@ class AppLocalizationsEn extends AppLocalizations {
       'If eBPF is selected, netd is temporarily granted SELinux permission at startup (lost on reboot), falling back to xt_owner when unavailable.';
 
   @override
+  String get adQueries => 'DNS queries';
+
+  @override
+  String get adBlocked => 'Blocked';
+
+  @override
+  String get adHistory => 'Block history';
+
+  @override
+  String get adTrend => 'Last 60 minutes';
+
+  @override
+  String get adRetention => 'Last 200 events, stored in memory only';
+
+  @override
+  String get adRatio => 'DNS block rate';
+
+  @override
+  String get adFilter => 'Ad filtering';
+
+  @override
+  String get adConfiguration => 'Configuration';
+
+  @override
+  String get adMasterSwitch => 'Master switch';
+
+  @override
+  String get adSession => 'Blocked this session';
+
+  @override
+  String get adValid => 'Active rules';
+
+  @override
+  String get adSkipped => 'Skipped';
+
+  @override
+  String get adClipboard => 'Clipboard';
+
+  @override
+  String get adAppend => 'Add filter subscription';
+
+  @override
+  String get adHelp =>
+      'Supports AdGuard domain rules (||domain^ and @@ exceptions), plain domains, and Hosts mappings (0.0.0.0, 127.0.0.1, ::).';
+
+  @override
+  String adParsedRules(int parsed, int total) {
+    return '$parsed/$total rules parsed';
+  }
+
+  @override
+  String get adOffline => 'Waiting for core';
+
+  @override
+  String get adError => 'Empty, unreadable or over 16 MiB';
+
+  @override
   String rootTunNote(String status) {
     return 'TProxy mode requires root access. Current status: $status. This mode leaves the system VPN available.';
   }

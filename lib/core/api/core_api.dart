@@ -336,6 +336,12 @@ abstract interface class CoreApi {
     bool interfaceChanged = false,
   });
 
+  Future<JsonMap> adFilter({
+    bool reload = false,
+    bool reset = false,
+    bool details = false,
+  });
+
   Future<void> clearDnsCache();
 
   Stream<List<LogEntry>> watchLogs({LogLevel level = LogLevel.debug});

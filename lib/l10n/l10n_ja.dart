@@ -26,6 +26,63 @@ class AppLocalizationsJa extends AppLocalizations {
       'eBPF を選択した場合、起動時に netd へ一時的な SELinux 権限を付与します（再起動で失効）。利用できない場合は xt_owner に自動的にフォールバックします。';
 
   @override
+  String get adQueries => 'DNS クエリ';
+
+  @override
+  String get adBlocked => 'ブロック数';
+
+  @override
+  String get adHistory => 'ブロック履歴';
+
+  @override
+  String get adTrend => '過去 60 分';
+
+  @override
+  String get adRetention => '最新 200 件をメモリ内にのみ保存';
+
+  @override
+  String get adRatio => 'DNS ブロック率';
+
+  @override
+  String get adFilter => '広告フィルター';
+
+  @override
+  String get adConfiguration => '設定';
+
+  @override
+  String get adMasterSwitch => 'マスタースイッチ';
+
+  @override
+  String get adSession => '今回のブロック数';
+
+  @override
+  String get adValid => '有効なルール';
+
+  @override
+  String get adSkipped => 'スキップ';
+
+  @override
+  String get adClipboard => 'クリップボード';
+
+  @override
+  String get adAppend => 'フィルターを購読';
+
+  @override
+  String get adHelp =>
+      'AdGuard ドメインルール（||domain^、@@ 例外）、ドメイン指定、Hosts マッピング（0.0.0.0、127.0.0.1、::）に対応しています。';
+
+  @override
+  String adParsedRules(int parsed, int total) {
+    return '解析済みルール：$parsed/$total 件';
+  }
+
+  @override
+  String get adOffline => 'コア接続待ち';
+
+  @override
+  String get adError => '空、読み取り不可、または 16 MiB 超過';
+
+  @override
   String rootTunNote(String status) {
     return 'TProxy モードには Root 権限が必要です。現在の状態：$status。システム VPN は使用しません。';
   }

@@ -138,6 +138,114 @@ abstract class AppLocalizations {
   /// **'If eBPF is selected, netd is temporarily granted SELinux permission at startup (lost on reboot), falling back to xt_owner when unavailable.'**
   String get matcherModeDesc;
 
+  /// No description provided for @adQueries.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS queries'**
+  String get adQueries;
+
+  /// No description provided for @adBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get adBlocked;
+
+  /// No description provided for @adHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Block history'**
+  String get adHistory;
+
+  /// No description provided for @adTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 60 minutes'**
+  String get adTrend;
+
+  /// No description provided for @adRetention.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 200 events, stored in memory only'**
+  String get adRetention;
+
+  /// No description provided for @adRatio.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS block rate'**
+  String get adRatio;
+
+  /// No description provided for @adFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Ad filtering'**
+  String get adFilter;
+
+  /// No description provided for @adConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration'**
+  String get adConfiguration;
+
+  /// No description provided for @adMasterSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Master switch'**
+  String get adMasterSwitch;
+
+  /// No description provided for @adSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked this session'**
+  String get adSession;
+
+  /// No description provided for @adValid.
+  ///
+  /// In en, this message translates to:
+  /// **'Active rules'**
+  String get adValid;
+
+  /// No description provided for @adSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped'**
+  String get adSkipped;
+
+  /// No description provided for @adClipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard'**
+  String get adClipboard;
+
+  /// No description provided for @adAppend.
+  ///
+  /// In en, this message translates to:
+  /// **'Add filter subscription'**
+  String get adAppend;
+
+  /// No description provided for @adHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Supports AdGuard domain rules (||domain^ and @@ exceptions), plain domains, and Hosts mappings (0.0.0.0, 127.0.0.1, ::).'**
+  String get adHelp;
+
+  /// No description provided for @adParsedRules.
+  ///
+  /// In en, this message translates to:
+  /// **'{parsed}/{total} rules parsed'**
+  String adParsedRules(int parsed, int total);
+
+  /// No description provided for @adOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for core'**
+  String get adOffline;
+
+  /// No description provided for @adError.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty, unreadable or over 16 MiB'**
+  String get adError;
+
   /// No description provided for @rootTunNote.
   ///
   /// In en, this message translates to:

@@ -465,6 +465,17 @@ final class RpcCoreApi implements CoreApi {
   );
 
   @override
+  Future<JsonMap> adFilter({
+    bool reload = false,
+    bool reset = false,
+    bool details = false,
+  }) => _call(
+    'adblock.stats',
+    _object,
+    params: {'reload': reload, 'reset': reset, 'details': details},
+  );
+
+  @override
   Future<void> clearDnsCache() => _command('dns.clearCache');
 
   @override

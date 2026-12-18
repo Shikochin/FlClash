@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fl_clash/common/ad_filter.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
@@ -191,6 +192,11 @@ class Bootstrap {
       _container.read(initProvider.notifier).value = true;
     }
     if (!_bootDecision.isDegraded) {
+      unawaited(
+        adSubscriptions.autoUpdate(() async {
+          await _container.read(coreHandlerProvider).api.adFilter(reload: true);
+        }),
+      );
       unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
     }
     await bootGuard.markRunning();

@@ -26,6 +26,63 @@ class AppLocalizationsEs extends AppLocalizations {
       'Si se selecciona eBPF, netd recibe un permiso SELinux temporal al iniciar (se pierde al reiniciar); si no está disponible, se vuelve automáticamente a xt_owner.';
 
   @override
+  String get adQueries => 'Consultas DNS';
+
+  @override
+  String get adBlocked => 'Bloqueos';
+
+  @override
+  String get adHistory => 'Historial de bloqueos';
+
+  @override
+  String get adTrend => 'Últimos 60 minutos';
+
+  @override
+  String get adRetention => 'Últimos 200 eventos, solo en memoria';
+
+  @override
+  String get adRatio => 'Tasa de bloqueo DNS';
+
+  @override
+  String get adFilter => 'Filtro de anuncios';
+
+  @override
+  String get adConfiguration => 'Configuración';
+
+  @override
+  String get adMasterSwitch => 'Interruptor general';
+
+  @override
+  String get adSession => 'Bloqueos de la sesión';
+
+  @override
+  String get adValid => 'Reglas válidas';
+
+  @override
+  String get adSkipped => 'Omitidas';
+
+  @override
+  String get adClipboard => 'Portapapeles';
+
+  @override
+  String get adAppend => 'Añadir suscripción';
+
+  @override
+  String get adHelp =>
+      'Compatible con reglas de dominio AdGuard (||domain^ y excepciones @@), dominios simples y entradas Hosts (0.0.0.0, 127.0.0.1, ::).';
+
+  @override
+  String adParsedRules(int parsed, int total) {
+    return 'Reglas analizadas: $parsed/$total';
+  }
+
+  @override
+  String get adOffline => 'Esperando al núcleo';
+
+  @override
+  String get adError => 'Vacío, ilegible o mayor de 16 MiB';
+
+  @override
   String rootTunNote(String status) {
     return 'El modo TProxy requiere acceso root. Estado actual: $status. Este modo deja libre la VPN del sistema.';
   }

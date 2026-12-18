@@ -13,6 +13,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'ad_filter.dart';
 import 'config/advanced.dart';
 import 'developer.dart';
 import 'disclaimer.dart';
@@ -68,6 +69,11 @@ class _ToolViewState extends ConsumerState<ToolsView> {
         const _ThemeItem(),
         if (system.isDesktop) const _HotkeyItem(),
         if (system.isAndroid) const _AccessItem(),
+        ListItem.open(
+          leading: const GlyphIcon(AppGlyphs.block),
+          title: Text(context.appLocalizations.adFilter),
+          widget: const AdFilterView(),
+        ),
         const _BackupItem(),
         const _AdvancedConfigItem(),
         const _GeneralItem(),

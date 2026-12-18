@@ -26,6 +26,63 @@ class AppLocalizationsKo extends AppLocalizations {
       'eBPF를 선택하면 시작 시 netd에 임시 SELinux 권한을 부여합니다(재부팅 시 해제). 사용할 수 없으면 xt_owner로 자동 전환합니다.';
 
   @override
+  String get adQueries => 'DNS 쿼리';
+
+  @override
+  String get adBlocked => '차단됨';
+
+  @override
+  String get adHistory => '차단 기록';
+
+  @override
+  String get adTrend => '최근 60분';
+
+  @override
+  String get adRetention => '최근 200건만 메모리에 저장';
+
+  @override
+  String get adRatio => 'DNS 차단율';
+
+  @override
+  String get adFilter => '광고 필터';
+
+  @override
+  String get adConfiguration => '구성';
+
+  @override
+  String get adMasterSwitch => '전체 스위치';
+
+  @override
+  String get adSession => '이번 세션 차단';
+
+  @override
+  String get adValid => '유효한 규칙';
+
+  @override
+  String get adSkipped => '건너뜀';
+
+  @override
+  String get adClipboard => '클립보드';
+
+  @override
+  String get adAppend => '필터 구독 추가';
+
+  @override
+  String get adHelp =>
+      'AdGuard 도메인 규칙(||domain^ 및 @@ 예외), 단일 도메인, Hosts 매핑(0.0.0.0, 127.0.0.1, ::)을 지원합니다.';
+
+  @override
+  String adParsedRules(int parsed, int total) {
+    return '분석된 규칙: $parsed/$total';
+  }
+
+  @override
+  String get adOffline => '코어 연결 대기 중';
+
+  @override
+  String get adError => '비어 있거나 읽을 수 없거나 16 MiB 초과';
+
+  @override
   String rootTunNote(String status) {
     return 'TProxy 모드에는 Root 권한이 필요합니다. 현재 상태: $status. 시스템 VPN을 사용하지 않습니다.';
   }

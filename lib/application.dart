@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fl_clash/common/ad_filter.dart';
 import 'package:fl_clash/bootstrap.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/window.dart';
@@ -118,6 +119,11 @@ class ApplicationState extends ConsumerState<Application> {
 
   void _autoUpdateProfilesTask() {
     _autoUpdateProfilesTaskTimer = Timer(const Duration(minutes: 20), () async {
+      unawaited(
+        adSubscriptions.autoUpdate(() async {
+          await ref.read(coreHandlerProvider).api.adFilter(reload: true);
+        }),
+      );
       await ref.read(resourcesActionProvider.notifier).autoUpdate();
       if (!mounted) {
         return;

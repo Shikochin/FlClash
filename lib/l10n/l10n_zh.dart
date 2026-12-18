@@ -25,6 +25,63 @@ class AppLocalizationsZh extends AppLocalizations {
       '若选择 eBPF，启动时会临时授予 netd SELinux 权限（重启后失效），不可用时自动回退到 xt_owner。';
 
   @override
+  String get adQueries => 'DNS 查询';
+
+  @override
+  String get adBlocked => '被拦截';
+
+  @override
+  String get adHistory => '拦截记录';
+
+  @override
+  String get adTrend => '最近 60 分钟';
+
+  @override
+  String get adRetention => '最近 200 条，仅保存在内存中';
+
+  @override
+  String get adRatio => 'DNS 拦截率';
+
+  @override
+  String get adFilter => '广告过滤';
+
+  @override
+  String get adConfiguration => '配置';
+
+  @override
+  String get adMasterSwitch => '总开关';
+
+  @override
+  String get adSession => '本次运行拦截';
+
+  @override
+  String get adValid => '有效规则';
+
+  @override
+  String get adSkipped => '已跳过';
+
+  @override
+  String get adClipboard => '剪贴板';
+
+  @override
+  String get adAppend => '添加规则订阅';
+
+  @override
+  String get adHelp =>
+      '支持 AdGuard 域名规则（||域名^、@@例外）、纯域名和 Hosts 映射（0.0.0.0、127.0.0.1、::）。';
+
+  @override
+  String adParsedRules(int parsed, int total) {
+    return '$parsed/$total 条已解析规则';
+  }
+
+  @override
+  String get adOffline => '等待核心连接';
+
+  @override
+  String get adError => '规则为空、超出 16 MiB 或无法读取';
+
+  @override
   String rootTunNote(String status) {
     return '使用 TProxy 模式需要 Root 权限，当前：$status。该模式不占用系统 VPN。';
   }

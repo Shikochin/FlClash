@@ -26,6 +26,63 @@ class AppLocalizationsRu extends AppLocalizations {
       'Если выбран eBPF, при запуске netd временно получает разрешение SELinux (сбрасывается после перезагрузки); если оно недоступно, автоматически используется xt_owner.';
 
   @override
+  String get adQueries => 'Запросы DNS';
+
+  @override
+  String get adBlocked => 'Заблокировано';
+
+  @override
+  String get adHistory => 'Журнал блокировок';
+
+  @override
+  String get adTrend => 'Последние 60 минут';
+
+  @override
+  String get adRetention => 'Последние 200 событий только в памяти';
+
+  @override
+  String get adRatio => 'Доля блокировок DNS';
+
+  @override
+  String get adFilter => 'Фильтр рекламы';
+
+  @override
+  String get adConfiguration => 'Конфигурация';
+
+  @override
+  String get adMasterSwitch => 'Главный переключатель';
+
+  @override
+  String get adSession => 'Заблокировано за сеанс';
+
+  @override
+  String get adValid => 'Правила';
+
+  @override
+  String get adSkipped => 'Пропущено';
+
+  @override
+  String get adClipboard => 'Буфер обмена';
+
+  @override
+  String get adAppend => 'Добавить подписку';
+
+  @override
+  String get adHelp =>
+      'Поддерживаются доменные правила AdGuard (||domain^ и исключения @@), отдельные домены и записи Hosts (0.0.0.0, 127.0.0.1, ::).';
+
+  @override
+  String adParsedRules(int parsed, int total) {
+    return 'Разобрано правил: $parsed/$total';
+  }
+
+  @override
+  String get adOffline => 'Ожидание ядра';
+
+  @override
+  String get adError => 'Пусто, ошибка чтения или больше 16 МиБ';
+
+  @override
   String rootTunNote(String status) {
     return 'Для режима TProxy нужны права root. Сейчас: $status. Системный VPN остаётся свободным.';
   }
