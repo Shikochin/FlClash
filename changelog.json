@@ -11,6 +11,11 @@
           "type": "fix",
           "entries": [
             {
+              "id": "0a68555",
+              "scope": "root",
+              "text": "Harden TProxy lifecycle against freeze, stale rules and residual routes"
+            },
+            {
               "id": "b31e5b3",
               "scope": "android",
               "text": "Bypass Google app firewall restrictions on ColorOS and RedMagic OS in transparent proxy mode"

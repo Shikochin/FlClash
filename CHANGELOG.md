@@ -4,6 +4,7 @@
 
 **Bug Fixes**
 
+- **root** Harden TProxy lifecycle against freeze, stale rules and residual routes (0a68555)
 - **android** Bypass Google app firewall restrictions on ColorOS and RedMagic OS in transparent proxy mode (b31e5b3)
 
 ## v0.9.6.4 (2026-12-18)
