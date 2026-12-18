@@ -2,6 +2,39 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.6.3",
+      "tag": "v0.9.6.3",
+      "date": "2026-12-18",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "2061d9b",
+              "scope": "root",
+              "text": "Rename eBPF mode to TProxy with optional eBPF acceleration"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "1403fa2",
+              "scope": "android",
+              "text": "Keep TProxy daemon alive through vendor cleanup"
+            },
+            {
+              "id": "2eac740",
+              "scope": "ebpf",
+              "text": "Dynamically modify SELinux permissions for netd"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.6.2",
       "tag": "v0.9.6.2",
       "date": "2026-12-18",

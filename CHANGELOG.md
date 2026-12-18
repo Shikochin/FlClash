@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.9.6.3 (2026-12-18)
+
+**Features**
+
+- **root** Rename eBPF mode to TProxy with optional eBPF acceleration (2061d9b)
+
+**Bug Fixes**
+
+- **android** Keep TProxy daemon alive through vendor cleanup (1403fa2)
+- **ebpf** Dynamically modify SELinux permissions for netd (2eac740)
+
 ## v0.9.6.2 (2026-12-18)
 
 **Bug Fixes**
