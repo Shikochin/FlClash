@@ -87,32 +87,77 @@ static int fail(const char *message) {
 // xt_bpf invokes this socket filter in OUTPUT, where the originating socket
 // is still available. No process-name, package or profile text is executable.
 static int pin_filter(const char *path, char *ranges) {
-    struct bpf_insn code[4096];
-    unsigned n = 0;
-    code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_CALL, .imm = BPF_FUNC_get_socket_uid};
-    char *range;
-    while ((range = strsep(&ranges, ","))) {
+    char *copy = strdup(ranges);
+    if (!copy) return 1;
+    char *cursor = copy, *range;
+    unsigned entries = 0;
+    while ((range = strsep(&cursor, ","))) {
         unsigned lo, hi;
         char extra;
         if (sscanf(range, "%u-%u%c", &lo, &hi, &extra) != 2 ||
-            lo > hi || hi > INT32_MAX || n + 6 > 4096) return 1;
-        code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_JLT | BPF_K, .off = 3, .imm = lo};
-        code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_JGT | BPF_K, .off = 2, .imm = hi};
-        code[n++] = (struct bpf_insn){.code = BPF_ALU64 | BPF_MOV | BPF_K, .imm = 1};
-        code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_EXIT};
+            lo > hi || hi > INT32_MAX || hi / 64 - lo / 64 + 1 > 100000 - entries) {
+            free(copy);
+            return 1;
+        }
+        entries += hi / 64 - lo / 64 + 1;
     }
-    code[n++] = (struct bpf_insn){.code = BPF_ALU64 | BPF_MOV | BPF_K};
-    code[n++] = (struct bpf_insn){.code = BPF_JMP | BPF_EXIT};
+    free(copy);
+    union bpf_attr create = {
+        .map_type = BPF_MAP_TYPE_HASH, .key_size = sizeof(uint32_t),
+        .value_size = sizeof(uint64_t), .max_entries = entries,
+    };
+    int map = syscall(__NR_bpf, BPF_MAP_CREATE, &create, sizeof(create));
+    if (map < 0) return fail("BPF_MAP_CREATE");
+    while ((range = strsep(&ranges, ","))) {
+        unsigned lo, hi;
+        sscanf(range, "%u-%u", &lo, &hi);
+        for (uint32_t key = lo / 64; key <= hi / 64; key++) {
+            uint64_t bits = 0;
+            union bpf_attr item = {
+                .map_fd = map, .key = (uintptr_t)&key, .value = (uintptr_t)&bits,
+            };
+            if (syscall(__NR_bpf, BPF_MAP_LOOKUP_ELEM, &item, sizeof(item)) < 0 && errno != ENOENT)
+                goto map_error;
+            unsigned first = key == lo / 64 ? lo % 64 : 0;
+            unsigned last = key == hi / 64 ? hi % 64 : 63;
+            bits |= (UINT64_MAX << first) & (UINT64_MAX >> (63 - last));
+            if (syscall(__NR_bpf, BPF_MAP_UPDATE_ELEM, &item, sizeof(item)) < 0)
+                goto map_error;
+        }
+    }
+    // R6 preserves the bit index across lookup. The stack key is uid / 64.
+    struct bpf_insn code[] = {
+        {BPF_JMP | BPF_CALL, 0, 0, 0, BPF_FUNC_get_socket_uid},
+        {BPF_ALU64 | BPF_MOV | BPF_X, 6, 0, 0, 0},
+        {BPF_ALU64 | BPF_AND | BPF_K, 6, 0, 0, 63},
+        {BPF_ALU64 | BPF_RSH | BPF_K, 0, 0, 0, 6},
+        {BPF_STX | BPF_MEM | BPF_W, 10, 0, -4, 0},
+        {BPF_ALU64 | BPF_MOV | BPF_X, 2, 10, 0, 0},
+        {BPF_ALU64 | BPF_ADD | BPF_K, 2, 0, 0, -4},
+        {BPF_LD | BPF_DW | BPF_IMM, 1, BPF_PSEUDO_MAP_FD, 0, map},
+        {0},
+        {BPF_JMP | BPF_CALL, 0, 0, 0, BPF_FUNC_map_lookup_elem},
+        {BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 3, 0},
+        {BPF_LDX | BPF_MEM | BPF_DW, 0, 0, 0, 0},
+        {BPF_ALU64 | BPF_RSH | BPF_X, 0, 6, 0, 0},
+        {BPF_ALU64 | BPF_AND | BPF_K, 0, 0, 0, 1},
+        {BPF_JMP | BPF_EXIT, 0, 0, 0, 0},
+    };
     union bpf_attr load = {
         .prog_type = BPF_PROG_TYPE_SOCKET_FILTER, .insns = (uintptr_t)code,
-        .insn_cnt = n, .license = (uintptr_t)"GPL", .prog_name = "flclash_uids",
+        .insn_cnt = sizeof(code) / sizeof(code[0]), .license = (uintptr_t)"GPL", .prog_name = "flclash_uids",
     };
     int fd = syscall(__NR_bpf, BPF_PROG_LOAD, &load, sizeof(load));
+    close(map);
     if (fd < 0) return fail("BPF_PROG_LOAD");
     union bpf_attr pin = {.pathname = (uintptr_t)path, .bpf_fd = fd};
     int rc = syscall(__NR_bpf, BPF_OBJ_PIN, &pin, sizeof(pin));
     close(fd);
     return rc == 0 ? 0 : fail("BPF_OBJ_PIN");
+
+map_error:
+    close(map);
+    return fail("BPF UID map");
 }
 
 struct request {

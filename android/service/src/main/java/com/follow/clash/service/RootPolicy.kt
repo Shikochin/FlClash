@@ -59,7 +59,7 @@ internal class RootPolicy(
 
     val fingerprint: String by lazy {
         val effective = listOf(
-            "v5", accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
+            "v6", accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
             options.tunMtu, options.congestionController,
         ).joinToString("|")
         MessageDigest.getInstance("SHA-256").digest(effective.toByteArray())
