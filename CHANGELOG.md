@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.6.5 (2026-12-18)
+
+**Bug Fixes**
+
+- **android** Bypass Google app firewall restrictions on ColorOS and RedMagic OS in transparent proxy mode (b31e5b3)
+
 ## v0.9.6.4 (2026-12-18)
 
 **Features**

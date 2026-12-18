@@ -2,6 +2,24 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.6.5",
+      "tag": "v0.9.6.5",
+      "date": "2026-12-18",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "b31e5b3",
+              "scope": "android",
+              "text": "Bypass Google app firewall restrictions on ColorOS and RedMagic OS in transparent proxy mode"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.6.4",
       "tag": "v0.9.6.4",
       "date": "2026-12-18",
