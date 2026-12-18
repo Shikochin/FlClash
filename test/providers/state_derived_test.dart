@@ -920,6 +920,13 @@ void main() {
           .update((s) => s.copyWith(enable: true));
       final options = await container.read(vpnOptionsProvider.future);
       expect(options.effective.rootTun, isTrue);
+      expect(options.effective.ebpfAcceleration, isTrue);
+      container
+          .read(vpnSettingProvider.notifier)
+          .update((s) => s.copyWith(ebpfAcceleration: false));
+      final manual = await container.read(vpnOptionsProvider.future);
+      expect(manual.effective.ebpfAcceleration, isFalse);
+      expect(manual.effective, isNot(options.effective));
       expect(options.systemProxy, isFalse);
       expect(options.ipv6, isFalse);
       expect(options.dnsHijacking, isTrue);

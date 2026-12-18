@@ -1259,16 +1259,22 @@ void main() {
   });
 
   group('VpnProps', () {
-    test('a save from a build with root mode still loads its VPN settings', () {
-      final config = Config.fromJson({
-        'vpnProps': {'rootTun': true, 'dnsHijacking': true, 'ipv6': true},
-      });
+    test(
+      'legacy root settings retain TProxy and prefer acceleration by default',
+      () {
+        final config = Config.fromJson({
+          'vpnProps': {'rootTun': true, 'dnsHijacking': true, 'ipv6': true},
+        });
 
-      expect(
-        config.vpnProps,
-        const VpnProps(rootTun: true, dnsHijacking: true, ipv6: true),
-      );
-    });
+        expect(
+          config.vpnProps,
+          const VpnProps(rootTun: true, dnsHijacking: true, ipv6: true),
+        );
+        expect(config.vpnProps.ebpfAcceleration, isTrue);
+        final manual = config.vpnProps.copyWith(ebpfAcceleration: false);
+        expect(VpnProps.fromJson(jsonDecode(jsonEncode(manual))), manual);
+      },
+    );
   });
 
   group('Config composite serialization', () {

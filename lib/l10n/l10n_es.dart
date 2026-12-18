@@ -19,8 +19,24 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo iniciar el proxy root. Comprueba los permisos root, el kernel y otros proxies activos.';
 
   @override
+  String get ebpfAcceleration => 'Aceleración eBPF';
+
+  @override
+  String get ebpfAccelerationDesc =>
+      'Comprueba la compatibilidad al inicio y usa rangos de UID si es necesario.';
+
+  @override
+  String get currentMatcher => 'Filtro activo';
+
+  @override
+  String get ownerFallback => 'xt_owner (alternativa automática)';
+
+  @override
+  String get tproxyInactive => 'TProxy inactivo';
+
+  @override
   String rootTunNote(String status) {
-    return 'El modo eBPF requiere acceso root. Estado actual: $status. Este modo deja libre la VPN del sistema.';
+    return 'El modo TProxy requiere acceso root. Estado actual: $status. Este modo deja libre la VPN del sistema.';
   }
 
   @override
@@ -30,11 +46,11 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ebpfDenied => 'Sin conceder';
 
   @override
-  String get ebpfPermissionTitle => '¿Permitir el acceso root para eBPF?';
+  String get ebpfPermissionTitle => '¿Permitir el acceso root para TProxy?';
 
   @override
   String get ebpfPermissionBody =>
-      'FlClash necesita acceso root para cargar eBPF, configurar el reenvío y retirar las reglas al detenerse. Pulsa Continuar para solicitar acceso root a través de Sui. También puedes conceder acceso su a FlClash en KernelSU, Magisk u otro gestor de root.';
+      'FlClash necesita acceso root para configurar el reenvío y retirar las reglas al detenerse. Pulsa Continuar para solicitar acceso root a través de Sui. También puedes conceder acceso su a FlClash en KernelSU, Magisk u otro gestor de root.';
 
   @override
   String get ebpfContinue => 'Continuar';

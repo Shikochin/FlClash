@@ -1,6 +1,7 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -155,14 +156,14 @@ void main() {
       }
 
       expect(find.byType(VpnSystemProxyItem), findsOneWidget);
-      await select('eBPF');
+      await select('TProxy');
       expect(find.text(l.ebpfPermissionTitle), findsOneWidget);
       expect(requests, 0);
       await tester.tap(find.text(l.cancel));
       await tester.pumpAndSettle();
       expect(requests, 0);
       expect(container.read(vpnSettingProvider).rootTun, isFalse);
-      await select('eBPF');
+      await select('TProxy');
       await tester.tap(find.text(l.ebpfContinue));
       await tester.pumpAndSettle();
       expect(requests, 1);
@@ -171,8 +172,61 @@ void main() {
       expect((vpn.enable, vpn.rootTun), (true, true));
       expect(find.byType(VpnSystemProxyItem), findsNothing);
       expect(find.byType(Ipv6Item), findsOneWidget);
-      expect(find.text('eBPF + TProxy'), findsNothing);
-      await tester.tap(find.byType(Switch));
+      expect(find.text(l.currentMatcher), findsOneWidget);
+      expect(vpn.ebpfAcceleration, isTrue);
+      await tester.tap(find.text(l.ebpfAcceleration));
+      await tester.pumpAndSettle();
+      expect(container.read(vpnSettingProvider).ebpfAcceleration, isFalse);
+      final view = container.read(androidServiceViewProvider.notifier);
+      Future<void> observe(String? matcher, bool auto) async {
+        view.display(
+          ServiceObservation.fromSnapshot(1, {
+            'seq': 1,
+            'intent': 1,
+            'wanted': matcher != null,
+            'paused': false,
+            'settled': true,
+            if (matcher != null) ...{
+              'run': {'generation': 1, 'serial': 1},
+              'actual': {
+                'matcher': matcher,
+                'startedAt': 1000,
+                'options': {
+                  'rootTun': true,
+                  'enable': true,
+                  'ebpfAcceleration': auto,
+                  'port': 7890,
+                  'ipv6': false,
+                  'dnsHijacking': true,
+                  'accessControlProps': <String, dynamic>{},
+                  'allowBypass': false,
+                  'systemProxy': false,
+                  'bypassDomain': <String>[],
+                },
+              },
+            },
+          }),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await observe('xt_owner', true);
+      expect(find.text(l.ownerFallback), findsOneWidget);
+      await observe('xt_owner', false);
+      expect(find.text('xt_owner'), findsOneWidget);
+      await observe('ebpf', true);
+      expect(find.text('eBPF'), findsOneWidget);
+      view.display(null);
+      await tester.pumpAndSettle();
+      expect(find.text('eBPF'), findsNothing);
+      await observe(null, false);
+      expect(find.text(l.tproxyInactive), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(Ipv6Item),
+          matching: find.byType(Switch),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(container.read(vpnSettingProvider).ipv6, isTrue);
       await select(l.proxyPortsOnly);
@@ -183,7 +237,7 @@ void main() {
       vpn = container.read(vpnSettingProvider);
       expect((vpn.enable, vpn.rootTun, vpn.ipv6), (true, false, true));
       expect(find.byType(VpnSystemProxyItem), findsOneWidget);
-      await select('eBPF');
+      await select('TProxy');
       expect(find.text(l.ebpfPermissionTitle), findsNothing);
       expect(requests, 1);
       expect(container.read(vpnSettingProvider).rootTun, isTrue);
@@ -212,7 +266,7 @@ void main() {
 
       await tester.tap(find.text(l.trafficTakeoverMode));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('eBPF').last);
+      await tester.tap(find.text('TProxy').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.ebpfContinue));
       await tester.pumpAndSettle();

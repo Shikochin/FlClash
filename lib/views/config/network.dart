@@ -9,6 +9,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
+import 'package:fl_clash/providers/app.dart' show androidServiceViewProvider;
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/views/config/override.dart';
@@ -99,7 +100,7 @@ class _TrafficTakeoverItemState extends ConsumerState<TrafficTakeoverItem> {
   }
 
   Future<void> _refresh() async {
-    if (_pending || ref.read(_takeoverMode) != TrafficTakeoverMode.ebpf) {
+    if (_pending || ref.read(_takeoverMode) != TrafficTakeoverMode.tproxy) {
       return;
     }
     if (_granted != true) setState(() => _granted = null);
@@ -126,7 +127,7 @@ class _TrafficTakeoverItemState extends ConsumerState<TrafficTakeoverItem> {
     _revision++;
     final previous = ref.read(_takeoverMode);
     try {
-      if (mode == TrafficTakeoverMode.ebpf) {
+      if (mode == TrafficTakeoverMode.tproxy) {
         if (!await _authorize() ||
             !mounted ||
             ref.read(_takeoverMode) != previous) {
@@ -139,7 +140,7 @@ class _TrafficTakeoverItemState extends ConsumerState<TrafficTakeoverItem> {
           .update(
             (state) => state.copyWith(
               enable: mode != TrafficTakeoverMode.ports,
-              rootTun: mode == TrafficTakeoverMode.ebpf,
+              rootTun: mode == TrafficTakeoverMode.tproxy,
             ),
           );
     } catch (error) {
@@ -169,7 +170,7 @@ class _TrafficTakeoverItemState extends ConsumerState<TrafficTakeoverItem> {
             ),
           ],
         ),
-        if (mode == TrafficTakeoverMode.ebpf && granted != null)
+        if (mode == TrafficTakeoverMode.tproxy && granted != null)
           GestureDetector(
             onTap: () => unawaited(_select(mode)),
             child: ListFooter(
@@ -532,7 +533,7 @@ class TunSection extends ConsumerWidget {
     if (!isDesktop) {
       final mode = ref.watch(_takeoverMode);
       if (mode == TrafficTakeoverMode.ports) return const SizedBox.shrink();
-      final root = mode == TrafficTakeoverMode.ebpf;
+      final root = mode == TrafficTakeoverMode.tproxy;
       return generateSection(
         title: root ? appLocalizations.routeAddress : appLocalizations.tun,
         items: tunItems(root: root),
@@ -597,6 +598,30 @@ List<Widget> networkOptionsItems({
   ];
 }
 
+class _TProxyMatcher extends ConsumerWidget {
+  const _TProxyMatcher();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final value = ref.watch(
+      androidServiceViewProvider.select((view) {
+        if (!view.known) return l.unknown;
+        final run = view.last?.actual;
+        if (run == null || !run.options.rootTun) return l.tproxyInactive;
+        return switch (run.matcher) {
+          'ebpf' => 'eBPF',
+          'xt_owner' when run.options.ebpfAcceleration != false =>
+            l.ownerFallback,
+          'xt_owner' => 'xt_owner',
+          _ => l.unknown,
+        };
+      }),
+    );
+    return ListItem(title: Text(l.currentMatcher), subtitle: Text(value));
+  }
+}
+
 class VpnSections extends ConsumerWidget {
   const VpnSections({super.key});
 
@@ -610,8 +635,20 @@ class VpnSections extends ConsumerWidget {
     return Column(
       children: [
         const TrafficTakeoverItem(),
-        if (mode == TrafficTakeoverMode.ebpf)
-          generateSection(title: mode.label, items: const [Ipv6Item()])
+        if (mode == TrafficTakeoverMode.tproxy)
+          generateSection(
+            title: mode.label,
+            items: [
+              _vpnToggle(
+                title: (l) => l.ebpfAcceleration,
+                select: (s) => s.ebpfAcceleration,
+                update: (s, value) => s.copyWith(ebpfAcceleration: value),
+              ),
+              const _TProxyMatcher(),
+              const Ipv6Item(),
+            ],
+            footer: appLocalizations.ebpfAccelerationDesc,
+          )
         else if (mode == TrafficTakeoverMode.vpn)
           generateSection(
             title: mode.label,

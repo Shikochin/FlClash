@@ -19,8 +19,24 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось запустить root-прокси. Проверьте права root, поддержку ядра и другие активные прокси.';
 
   @override
+  String get ebpfAcceleration => 'Ускорение eBPF';
+
+  @override
+  String get ebpfAccelerationDesc =>
+      'При запуске проверяется совместимость. Если нет поддержки, используются диапазоны UID.';
+
+  @override
+  String get currentMatcher => 'Текущий фильтр';
+
+  @override
+  String get ownerFallback => 'xt_owner (автоматическая замена)';
+
+  @override
+  String get tproxyInactive => 'TProxy не запущен';
+
+  @override
   String rootTunNote(String status) {
-    return 'Для режима eBPF нужны права root. Сейчас: $status. Системный VPN остаётся свободным.';
+    return 'Для режима TProxy нужны права root. Сейчас: $status. Системный VPN остаётся свободным.';
   }
 
   @override
@@ -30,11 +46,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ebpfDenied => 'Права не предоставлены';
 
   @override
-  String get ebpfPermissionTitle => 'Предоставить права root для eBPF?';
+  String get ebpfPermissionTitle => 'Предоставить права root для TProxy?';
 
   @override
   String get ebpfPermissionBody =>
-      'FlClash нужны права root для загрузки eBPF, настройки перенаправления трафика и удаления правил при остановке. Нажмите «Продолжить», чтобы запросить права root через Sui. Вы также можете выдать FlClash права su в KernelSU, Magisk или другом менеджере root.';
+      'FlClash нужны права root для настройки перенаправления трафика и удаления правил при остановке. Нажмите «Продолжить», чтобы запросить права root через Sui. Вы также можете выдать FlClash права su в KernelSU, Magisk или другом менеджере root.';
 
   @override
   String get ebpfContinue => 'Продолжить';

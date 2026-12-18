@@ -19,8 +19,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Root proxy failed to start. Check root access, kernel support and other active proxies.';
 
   @override
+  String get ebpfAcceleration => 'eBPF acceleration';
+
+  @override
+  String get ebpfAccelerationDesc =>
+      'Check compatibility at startup and use UID ranges if unsupported.';
+
+  @override
+  String get currentMatcher => 'Current matcher';
+
+  @override
+  String get ownerFallback => 'xt_owner (automatic fallback)';
+
+  @override
+  String get tproxyInactive => 'TProxy inactive';
+
+  @override
   String rootTunNote(String status) {
-    return 'eBPF mode requires root access. Current status: $status. This mode leaves the system VPN available.';
+    return 'TProxy mode requires root access. Current status: $status. This mode leaves the system VPN available.';
   }
 
   @override
@@ -30,11 +46,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ebpfDenied => 'Not granted';
 
   @override
-  String get ebpfPermissionTitle => 'Allow root access for eBPF?';
+  String get ebpfPermissionTitle => 'Allow root access for TProxy?';
 
   @override
   String get ebpfPermissionBody =>
-      'FlClash needs root access to load eBPF programs, set up traffic forwarding and remove the rules when stopped. Tap Continue to request Sui permission. You can also grant su access to FlClash in KernelSU, Magisk or a similar root manager.';
+      'FlClash needs root access to set up traffic forwarding and remove the rules when stopped. Tap Continue to request Sui permission. You can also grant su access to FlClash in KernelSU, Magisk or a similar root manager.';
 
   @override
   String get ebpfContinue => 'Continue';

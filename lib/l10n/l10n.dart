@@ -83,7 +83,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -91,7 +92,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -123,10 +126,40 @@ abstract class AppLocalizations {
   /// **'Root proxy failed to start. Check root access, kernel support and other active proxies.'**
   String get rootProxyStartFailed;
 
+  /// No description provided for @ebpfAcceleration.
+  ///
+  /// In en, this message translates to:
+  /// **'eBPF acceleration'**
+  String get ebpfAcceleration;
+
+  /// No description provided for @ebpfAccelerationDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Check compatibility at startup and use UID ranges if unsupported.'**
+  String get ebpfAccelerationDesc;
+
+  /// No description provided for @currentMatcher.
+  ///
+  /// In en, this message translates to:
+  /// **'Current matcher'**
+  String get currentMatcher;
+
+  /// No description provided for @ownerFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'xt_owner (automatic fallback)'**
+  String get ownerFallback;
+
+  /// No description provided for @tproxyInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'TProxy inactive'**
+  String get tproxyInactive;
+
   /// No description provided for @rootTunNote.
   ///
   /// In en, this message translates to:
-  /// **'eBPF mode requires root access. Current status: {status}. This mode leaves the system VPN available.'**
+  /// **'TProxy mode requires root access. Current status: {status}. This mode leaves the system VPN available.'**
   String rootTunNote(String status);
 
   /// No description provided for @ebpfGranted.
@@ -144,13 +177,13 @@ abstract class AppLocalizations {
   /// No description provided for @ebpfPermissionTitle.
   ///
   /// In en, this message translates to:
-  /// **'Allow root access for eBPF?'**
+  /// **'Allow root access for TProxy?'**
   String get ebpfPermissionTitle;
 
   /// No description provided for @ebpfPermissionBody.
   ///
   /// In en, this message translates to:
-  /// **'FlClash needs root access to load eBPF programs, set up traffic forwarding and remove the rules when stopped. Tap Continue to request Sui permission. You can also grant su access to FlClash in KernelSU, Magisk or a similar root manager.'**
+  /// **'FlClash needs root access to set up traffic forwarding and remove the rules when stopped. Tap Continue to request Sui permission. You can also grant su access to FlClash in KernelSU, Magisk or a similar root manager.'**
   String get ebpfPermissionBody;
 
   /// No description provided for @ebpfContinue.

@@ -5,6 +5,7 @@ import android.net.LocalSocket
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructPollfd
 import com.follow.clash.common.GlobalState
 import com.follow.clash.core.Core
 import com.follow.clash.core.TunOptions
@@ -24,7 +25,7 @@ internal class RootTunnel private constructor(
     private val service: ProxyService,
     private val options: VpnOptions,
     private val shell: RootJob?,
-    private val reused: Boolean = false,
+    private val reused: String? = null,
 ) : Tunnel {
     private val events = LinkedBlockingQueue<String>()
     private val exited = CountDownLatch(1)
@@ -51,6 +52,13 @@ internal class RootTunnel private constructor(
             }
         }
         check(events.poll(45, TimeUnit.SECONDS) == "BROKER") { "Root access or socket broker startup failed" }
+        val poll = StructPollfd().apply {
+            fd = server.fileDescriptor
+            events = OsConstants.POLLIN.toShort()
+        }
+        check(Os.poll(arrayOf(poll), 2000) > 0 && poll.revents.toInt() and OsConstants.POLLIN != 0) {
+            "Root broker did not connect"
+        }
         val socket = server.accept()
         ownerSocket = socket
         with(socket) {
@@ -92,7 +100,15 @@ internal class RootTunnel private constructor(
     }
 
     override fun attach() {
-        if (reused) return
+        if (reused != null) {
+            thread(name = "root-policy-watch", isDaemon = true) {
+                while (!closing.get() && RootAccess.activeSince() != null && RootAccess.marker() == reused) {
+                    Thread.sleep(1000)
+                }
+                if (!closing.get()) service.onTunnelLost(this)
+            }
+            return
+        }
         val shell = requireNotNull(shell)
         Core.startTun(
             fd = ParcelFileDescriptor.dup(descriptor.fileDescriptor).detachFd(),
@@ -110,16 +126,17 @@ internal class RootTunnel private constructor(
             write("start\n".toByteArray())
             flush()
         }
-        val pid = events.poll(15, TimeUnit.SECONDS)?.substringAfter("READY ", "")?.toIntOrNull()
-        check(pid != null && pid > 0) { "Root routing failed" }
+        val marker = events.poll(15, TimeUnit.SECONDS)?.substringAfter("READY ", "")
+        check(RootPolicy.matcher(marker) != null) { "Root routing failed" }
         // Write the marker as the app. The privileged shell never writes or
         // changes ownership of a path in the writable app data directory.
-        RootAccess.policyPid.writeText(pid.toString())
+        RootAccess.policyPid.writeText(requireNotNull(marker))
     }
 
     private fun closeShell() {
         closing.set(true)
-        if (reused) {
+        if (reused != null) {
+            if (RootAccess.marker() != reused) return
             RootAccess.stopPolicy()
             awaitPolicyStop()
             return
@@ -150,12 +167,20 @@ internal class RootTunnel private constructor(
     companion object {
         fun open(service: ProxyService, options: VpnOptions): RootTunnel {
             if (RootAccess.activeSince() != null) {
-                return RootTunnel(service, options, shell = null, reused = true)
+                val marker = RootAccess.marker()
+                val matches = marker != null && runCatching {
+                    RootAccess.policy(service, options).matches(marker)
+                }.getOrDefault(false)
+                if (matches) {
+                    return RootTunnel(service, options, shell = null, reused = marker)
+                }
+                GlobalState.log("Root policy changed, rebuilding routing")
             }
             if (RootAccess.policyRunning()) {
                 RootAccess.stopPolicy()
                 awaitPolicyStop()
                 check(!RootAccess.policyRunning()) { "Previous routing still active" }
+                Core.stopTun()
             }
             RootAccess.preparePolicy()
             val socket = UUID.randomUUID().toString()
@@ -181,6 +206,7 @@ private fun awaitPolicyStop() {
         Thread.sleep(20)
     }
     if (RootAccess.policyPid.exists()) {
-        GlobalState.log("Root TProxy policy cleanup still pending")
+        val state = if (RootAccess.policyRunning()) "still pending" else "failed, marker retained"
+        GlobalState.log("Root TProxy policy cleanup $state")
     }
 }

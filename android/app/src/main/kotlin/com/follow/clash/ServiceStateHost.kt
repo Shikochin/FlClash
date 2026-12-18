@@ -30,6 +30,7 @@ internal interface ServiceStateHost {
 
     fun updateMitm(enabled: Boolean)
 
+    fun rootMatcher(): String? = null
     fun rootActiveSince(): Long? = null
 
     fun loadSharedState(): SharedState
@@ -87,6 +88,7 @@ internal object AndroidServiceStateHost : ServiceStateHost {
     override val homeDirPath: String
         get() = GlobalState.application.filesDir.path
 
+    override fun rootMatcher() = com.follow.clash.service.RootAccess.activeMatcher()
     override fun rootActiveSince() = com.follow.clash.service.RootAccess.activeSince()
 
     override val sdkInt: Int

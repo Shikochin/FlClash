@@ -10,7 +10,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Actual options and start time published together by the native service.
-typedef ServiceRun = ({VpnOptions options, DateTime startedAt});
+typedef ServiceRun = ({
+  VpnOptions options,
+  DateTime startedAt,
+  String? matcher,
+});
 
 typedef ServiceRunId = ({int generation, int serial});
 
@@ -50,6 +54,7 @@ final class ServiceObservation {
 }
 
 ServiceRun _decodeRun(Map<String, dynamic> run) => (
+  matcher: run['matcher'] as String?,
   options: VpnOptions.fromJson(run['options'] as Map<String, dynamic>),
   startedAt: DateTime.fromMillisecondsSinceEpoch(run['startedAt'] as int),
 );

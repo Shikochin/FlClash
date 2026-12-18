@@ -195,11 +195,11 @@ enum ProxiesSortType { none, delay, name }
 enum TrafficTakeoverMode {
   ports,
   vpn,
-  ebpf;
+  tproxy;
 
   static TrafficTakeoverMode of({required bool enable, required bool rootTun}) {
     if (!enable) return ports;
-    return rootTun ? ebpf : vpn;
+    return rootTun ? tproxy : vpn;
   }
 }
 

@@ -16,4 +16,4 @@ data class SharedState(
     val setupParams: JsonObject? = null,
 )
 
-data class RunObservation(val options: VpnOptions, val startedAt: Long)
+data class RunObservation(val options: VpnOptions, val startedAt: Long, val matcher: String? = null)

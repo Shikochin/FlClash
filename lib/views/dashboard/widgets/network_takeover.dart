@@ -235,7 +235,7 @@ class VpnTile extends ConsumerWidget {
       padding: EdgeInsets.zero,
       child: DashboardSwitchRow(
         glyph: AppGlyphs.vpn,
-        title: root ? 'eBPF' : 'VPN',
+        title: root ? 'TProxy' : 'VPN',
         subtitle: metrics.subtitle
             ? enabled
                   ? appLocalizations.enabled
@@ -270,7 +270,7 @@ class VpnCard extends ConsumerWidget {
     void change(bool value) =>
         unawaited(_setVpn(context, ref, value, root: root));
     return DashboardCard(
-      semanticLabel: root ? 'eBPF' : 'VPN',
+      semanticLabel: root ? 'TProxy' : 'VPN',
       padding: dashboardCardPadding(
         DashboardDensityScope.of(context),
       ).copyWith(top: 16, bottom: 16),
@@ -297,7 +297,7 @@ class VpnCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  root ? 'eBPF' : 'VPN',
+                  root ? 'TProxy' : 'VPN',
                   style: AppTextStyle.callout.of(context, emphasized: true),
                 ),
                 Text(
@@ -315,7 +315,7 @@ class VpnCard extends ConsumerWidget {
           ),
           DashboardSwitch(
             value: enabled,
-            semanticLabel: root ? 'eBPF' : 'VPN',
+            semanticLabel: root ? 'TProxy' : 'VPN',
             onChanged: change,
           ),
         ],

@@ -350,6 +350,7 @@ abstract class MitmBody with _$MitmBody {
 abstract class VpnOptions with _$VpnOptions {
   const factory VpnOptions({
     @Default(false) bool rootTun,
+    @JsonKey(includeIfNull: false) bool? ebpfAcceleration,
     required bool enable,
     required int port,
     required bool ipv6,

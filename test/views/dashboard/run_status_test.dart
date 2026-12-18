@@ -203,7 +203,7 @@ void main() {
     expect(find.text('Running·VPN'), findsOneWidget);
     show(2, true, true);
     await tester.pump();
-    expect(find.text('Running·eBPF'), findsOneWidget);
+    expect(find.text('Running·TProxy'), findsOneWidget);
     show(3, false, false);
     await tester.pump();
     expect(find.text('Running·Proxy ports only'), findsOneWidget);

@@ -4,6 +4,7 @@ import com.follow.clash.common.BroadcastAction
 import com.follow.clash.common.RunId
 import com.follow.clash.common.RunIntentArbiter
 import com.follow.clash.common.runIdOf
+import com.follow.clash.core.CoreCallException
 import com.follow.clash.models.RunObservation
 import com.follow.clash.models.SharedState
 import com.follow.clash.plugins.ServiceChannel
@@ -38,9 +39,10 @@ internal data class ServiceRuntime(
     val options: VpnOptions,
     val startedAtMillis: Long,
     val satisfiedBy: RunRequest?,
+    val matcher: String? = null,
 ) {
     val observation: RunObservation
-        get() = RunObservation(options, startedAtMillis)
+        get() = RunObservation(options, startedAtMillis, matcher)
 }
 
 internal const val MISSING_CONFIG_MESSAGE = "No configuration found."
@@ -531,25 +533,35 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
     }
 
     private suspend fun runStart(request: RunRequest, options: VpnOptions, kind: StartKind) {
-        val started = transitionLock.withLock {
+        var missingRuntime = false
+        suspend fun attempt(): Boolean = transitionLock.withLock {
             isCurrent(request) && transitioning(RunState.STARTING) {
                 if (runner.bindingIdentity != null && (kind == StartKind.RESTART || runtime?.satisfiedBy == null)) {
                     stopService()
                 }
-                startRun(request, options) && isCurrent(request)
+                startRun(request, options) { error ->
+                    missingRuntime = error is CoreCallException && error.message == "no proxy runtime"
+                } && isCurrent(request)
             }
         }
-        if (!started) {
-            abandon(request, if (options.rootTun) StartFailure.ROOT_PROXY else StartFailure.SERVICE)
+        if (attempt()) return
+        if (missingRuntime && ServiceMode.of(options) == ServiceMode.ROOT && isCurrent(request)) {
+            val state = sharedState
+            if (state.setupParams != null && state.vpnOptions == options &&
+                setupCore(request, state) && attempt()
+            ) return
         }
+        abandon(request, if (options.rootTun) StartFailure.ROOT_PROXY else StartFailure.SERVICE)
     }
 
-    private suspend fun startRun(request: RunRequest, options: VpnOptions): Boolean {
+    private suspend fun startRun(request: RunRequest, options: VpnOptions, onFailure: (Throwable) -> Unit): Boolean {
         if (!isCurrent(request)) return false
         val startedAt = System.currentTimeMillis()
-        val started = runner.start(options, admitted = { isCurrent(request) }) { run ->
-            val since = if (ServiceMode.of(options) == ServiceMode.ROOT) host.rootActiveSince() else null
-            commit(ServiceRuntime(run, options, since ?: startedAt, request))
+        val started = runner.start(options, admitted = { isCurrent(request) }, onFailure = onFailure) { run ->
+            val root = ServiceMode.of(options) == ServiceMode.ROOT
+            val since = if (root) host.rootActiveSince() else null
+            val matcher = if (root) host.rootMatcher() else null
+            commit(ServiceRuntime(run, options, since ?: startedAt, request, matcher))
         }
         if (!started) dropRuntime()
         return started

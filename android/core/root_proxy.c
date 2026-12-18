@@ -276,7 +276,24 @@ static int run_daemon(const char *name, const char *owner_arg) {
     return run(sock, owner);
 }
 
+// netd must be able to re-commit every xt_bpf rule when a network changes.
+static int netd_can_run_filter(void) {
+    char context[256] = {0};
+    int fd = open("/proc/self/attr/current", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, context, sizeof(context) - 1);
+    close(fd);
+    if (n <= 0 || n == sizeof(context) - 1) return 0;
+    void *lib = dlopen("libselinux.so", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return 0;
+    int (*check)(const char *, const char *, const char *, const char *, void *) =
+        dlsym(lib, "selinux_check_access");
+    return check && check("u:r:netd:s0", context, "bpf", "prog_run", NULL) == 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 2 && getuid() == 0 && !strcmp(argv[1], "--netd-bpf"))
+        return netd_can_run_filter() ? 0 : 1;
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--pin"))
         return pin_filter(argv[2], argv[3]);
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--daemon"))

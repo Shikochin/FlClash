@@ -374,6 +374,7 @@ private class FakeHost(
     )
     override val homeDirPath = "/data/user/0/com.follow.clash/files"
     var detachedSince: Long? = null
+    override fun rootMatcher() = "xt_owner"
     override fun rootActiveSince() = detachedSince
     override val sdkInt = 34
 
@@ -713,7 +714,37 @@ class ServiceStateMachineTest {
         machine.startAsFlutter().await()
         assertEquals(1, host.startCalls)
         assertEquals(ServiceMode.ROOT, host.runtime?.options?.let(ServiceMode::of))
+        assertEquals("xt_owner", host.runtime?.observation?.matcher)
         assertEquals(ServiceMode.PROXY, ServiceMode.of(options.copy(enable = false)))
+    }
+
+    @Test
+    fun `a fresh root daemon reapplies the synced profile only once before retrying`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val machine = host.machine
+        machine.sync(configuredState().copy(vpnOptions = vpnOptions().copy(rootTun = true)))
+        host.service.beforeStart = {
+            host.service.beforeStart = null
+            throw CoreCallException("unavailable", "no proxy runtime")
+        }
+        machine.startAsFlutter().await()
+        assertEquals(1, host.setupCalls)
+        assertEquals(2, host.service.starts)
+        assertEquals(ServiceMode.ROOT, host.runtime?.options?.let(ServiceMode::of))
+        assertEquals("xt_owner", host.runtime?.observation?.matcher)
+    }
+
+    @Test
+    fun `a stop while restoring a root runtime cancels the retry`() = runTest {
+        val host = FakeHost(backgroundScope)
+        val machine = host.machine
+        machine.sync(configuredState().copy(vpnOptions = vpnOptions().copy(rootTun = true)))
+        host.service.beforeStart = { throw CoreCallException("unavailable", "no proxy runtime") }
+        host.duringSetup = { machine.requestStop() }
+        machine.startAsFlutter().await()
+        assertEquals(1, host.setupCalls)
+        assertEquals(1, host.service.starts)
+        host.assertDown()
     }
 
     @Test
@@ -2862,6 +2893,7 @@ class ServiceStateMachineTest {
         wire.command("start", 1, options = vpnOptions().copy(rootTun = true)).await()
         testScheduler.runCurrent()
         assertEquals(host.detachedSince, host.runtime?.startedAtMillis)
+        assertEquals("xt_owner", host.runtime?.observation?.matcher)
         host.machine.handleStopAction().await()
         host.detachedSince = null
         assertNull(wire.command("restore", 2).await())

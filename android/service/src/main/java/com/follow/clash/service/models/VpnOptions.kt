@@ -24,6 +24,7 @@ data class VpnOptions(
     val mtu: Int = 0,
     val congestionController: String? = null,
     val rootTun: Boolean = false,
+    val ebpfAcceleration: Boolean? = null,
 )
 
 private const val DEFAULT_TUN_MTU = 9000

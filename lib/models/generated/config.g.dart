@@ -374,6 +374,7 @@ Map<String, dynamic> _$WindowPropsToJson(_WindowProps instance) =>
 
 _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
   rootTun: json['rootTun'] as bool? ?? false,
+  ebpfAcceleration: json['ebpfAcceleration'] as bool? ?? true,
   enable: json['enable'] as bool? ?? true,
   systemProxy: json['systemProxy'] as bool? ?? true,
   ipv6: json['ipv6'] as bool? ?? false,
@@ -388,6 +389,7 @@ _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
 
 Map<String, dynamic> _$VpnPropsToJson(_VpnProps instance) => <String, dynamic>{
   'rootTun': instance.rootTun,
+  'ebpfAcceleration': instance.ebpfAcceleration,
   'enable': instance.enable,
   'systemProxy': instance.systemProxy,
   'ipv6': instance.ipv6,

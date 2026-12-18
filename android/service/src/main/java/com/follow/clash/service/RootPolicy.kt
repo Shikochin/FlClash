@@ -3,6 +3,8 @@ package com.follow.clash.service
 import com.follow.clash.common.AccessControlMode
 import com.follow.clash.service.models.VpnOptions
 import com.follow.clash.service.models.toCIDR
+import com.follow.clash.service.models.tunMtu
+import java.security.MessageDigest
 
 internal class RootPolicy(
     private val options: VpnOptions,
@@ -12,6 +14,12 @@ internal class RootPolicy(
     private val table = 49821
     private val priority = 11990
     companion object {
+        fun matcher(marker: String?): String? {
+            val fields = marker?.split(' ') ?: return null
+            if (fields.size != 3 || (fields[0].toIntOrNull() ?: 0) <= 0) return null
+            return fields[2].takeIf { it == "ebpf" || it == "xt_owner" }
+        }
+
         private const val tailnet6 = "fd7a:115c:a1e0::/48"
         fun listeners(options: VpnOptions) = if (options.ipv6 || tailnet6 in options.routeAddress) {
             listOf("127.0.0.1", "::1")
@@ -47,6 +55,22 @@ internal class RootPolicy(
         }
     }
 
+    private val accelerate = options.ebpfAcceleration != false
+
+    val fingerprint: String by lazy {
+        val effective = listOf(
+            "v5", accelerate, owner, ranges, options.ipv6, options.routeAddress.sorted(),
+            options.tunMtu, options.congestionController,
+        ).joinToString("|")
+        MessageDigest.getInstance("SHA-256").digest(effective.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    fun matches(marker: String): Boolean {
+        val actual = matcher(marker) ?: return false
+        return (accelerate || actual == "xt_owner") && marker.split(' ')[1] == fingerprint
+    }
+
     fun script(
         helper: String,
         socket: String,
@@ -74,7 +98,11 @@ internal class RootPolicy(
         fun rule(tool: String, target: String) {
             changes += "$tool -I $target" to "$tool -D $target"
         }
-        changes += "'$helper' --pin $pin $uids" to "rm -f $pin"
+        fun uidRule(tool: String, table: String, before: String, after: String) {
+            val args = "'$before' '$after'"
+            changes += "uid_rule $tool $table -I $args" to "uid_rule $tool $table -D $args"
+        }
+        changes += "pin_filter" to "unpin_filter"
         for ((family, route) in routes) {
             val entry = "local $route dev lo table $table"
             changes += "ip -$family route add $entry" to "ip -$family route del $entry"
@@ -95,20 +123,18 @@ internal class RootPolicy(
                 rule(mangle, "PREROUTING -i lo -p $protocol -m mark --mark $mark " +
                     "-j TPROXY --on-ip $host --on-port 15770 --tproxy-mark $mark")
                 if (v4) {
-                    rule("$tool -w 2 -t nat",
-                        "OUTPUT ! -o lo -p $protocol --dport 53 $match -j REDIRECT --to-ports 15771")
+                    uidRule(tool, "nat", "OUTPUT ! -o lo -p $protocol --dport 53", "-j REDIRECT --to-ports 15771")
                 }
             }
             for (protocol in protocols) {
                 val dns = if (v4) " ! --dport 53" else ""
-                rule(mangle, "OUTPUT ! -o lo -p $protocol$dns $match -j MARK --set-xmark $mark")
+                uidRule(tool, "mangle", "OUTPUT ! -o lo -p $protocol$dns", "-j MARK --set-xmark $mark")
             }
         }
         if (!options.ipv6) {
             // Reject before Happy Eyeballs waits for a path that the user disabled.
             val except = if (listen6) "! -d $tailnet6 " else ""
-            rule("ip6tables -w 2 -t filter",
-                "OUTPUT ! -o lo ${except}$match -j REJECT --reject-with icmp6-port-unreachable")
+            uidRule("ip6tables", "filter", "OUTPUT ! -o lo $except", "-j REJECT --reject-with icmp6-port-unreachable")
         }
         return buildString {
             appendLine("set -e")
@@ -126,14 +152,49 @@ internal class RootPolicy(
             appendLine("'$helper' $socket $owner$control")
             appendLine("echo BROKER")
             appendLine("read start || exit 1")
+            appendLine("matcher=xt_owner")
+            if (accelerate) {
+                appendLine("pin_filter() {")
+                appendLine("  if '$helper' --netd-bpf >/dev/null 2>&1 &&")
+                appendLine("     iptables -m bpf -h 2>/dev/null | grep -q -- --object-pinned &&")
+                appendLine("     ip6tables -m bpf -h 2>/dev/null | grep -q -- --object-pinned &&")
+                appendLine("     '$helper' --pin $pin $uids; then")
+                appendLine("    matcher=ebpf")
+                appendLine("  else")
+                appendLine("    echo 'Using UID ranges because eBPF is unavailable'")
+                appendLine("  fi")
+                appendLine("}")
+            } else {
+                appendLine("pin_filter() { :; }")
+            }
+            appendLine("unpin_filter() { [ \$matcher = xt_owner ] || rm -f $pin; }")
+            appendLine("uid_rule() {")
+            appendLine("  if [ \$matcher = ebpf ]; then")
+            appendLine("    \"\$1\" -w 2 -t \"\$2\" \"\$3\" \$4 $match \$5")
+            appendLine("  else")
+            appendLine("    {")
+            appendLine("      echo \"*\$2\"")
+            appendLine("      for range in ${uids.replace(',', ' ')}; do")
+            appendLine("        echo \"\$3 \$4 -m owner --uid-owner \$range \$5\"")
+            appendLine("      done")
+            appendLine("      echo COMMIT")
+            appendLine("    } | \"\$1-restore\" -w 2 -n")
+            appendLine("  fi")
+            appendLine("}")
             appendLine("count=0")
+            appendLine("undo() { \"\$@\" || \"\$@\" || failed=1; }")
             appendLine("cleanup() {")
+            appendLine("failed=0")
             if (pidPath != null) {
                 appendLine("exec >/dev/null 2>&1")
             }
             for (i in changes.indices.reversed()) {
-                appendLine("if [ \"\$count\" -gt $i ]; then ${changes[i].second} || :; fi")
+                appendLine("if [ \"\$count\" -gt $i ]; then undo ${changes[i].second}; fi")
             }
+            appendLine("if [ \$failed != 0 ]; then")
+            if (pidPath != null) appendLine("log -p e -t FlClashRoot 'Routing cleanup failed after retry' || :")
+            appendLine("exit 3")
+            appendLine("fi")
             if (pidPath != null) appendLine("rm -f '$pidPath'")
             appendLine("}")
             appendLine("trap cleanup EXIT")
@@ -143,12 +204,12 @@ internal class RootPolicy(
                 appendLine("count=${i + 1}")
             }
             if (controlPath != null) {
-                appendLine("echo READY \$\$")
+                appendLine("echo READY \$\$ $fingerprint \$matcher")
                 appendLine("while IFS= read -r action <&3; do")
                 appendLine("  [ \"\$action\" = stop ] && break")
                 appendLine("done")
             } else {
-                appendLine("echo READY")
+                appendLine("echo READY \$matcher")
                 appendLine("read stop || :")
             }
         }.also { require(it.length < 120000) { "Root proxy policy too large" } }

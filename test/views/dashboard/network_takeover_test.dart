@@ -167,7 +167,7 @@ void main() {
     expect(find.text(currentAppLocalizations.enabled), findsOneWidget);
   });
 
-  testWidgets('turning on saved eBPF checks authorization before enabling', (
+  testWidgets('turning on saved TProxy checks authorization before enabling', (
     tester,
   ) async {
     const channel = MethodChannel('$packageName/app');

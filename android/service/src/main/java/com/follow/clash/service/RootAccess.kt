@@ -169,7 +169,7 @@ object RootAccess {
         }.getOrNull()
     }
 
-    fun daemonName(): String = "flclash-root-v2-${app.applicationInfo.uid}"
+    fun daemonName(): String = "flclash-root-v3-${app.applicationInfo.uid}"
 
     fun ensureDaemon() {
         val name = daemonName()
@@ -197,7 +197,12 @@ object RootAccess {
 
     fun preparePolicy() {
         if (policyControl.exists()) policyControl.delete()
-        policyPid.delete()
+        if (policyPid.exists()) {
+            GlobalState.log("Root TProxy previous cleanup incomplete, retaining policy marker")
+            check(policyPid.renameTo(File(app.filesDir, "root-tproxy.previous"))) {
+                "Unable to preserve previous routing marker"
+            }
+        }
         Os.mkfifo(policyControl.path, 384)
     }
 
@@ -206,9 +211,10 @@ object RootAccess {
         try {
             descriptor = Os.open(
                 policyControl.path,
-                OsConstants.O_WRONLY or OsConstants.O_NONBLOCK,
+                OsConstants.O_WRONLY or OsConstants.O_NONBLOCK or OsConstants.O_NOFOLLOW,
                 0,
             )
+            check(OsConstants.S_ISFIFO(Os.fstat(descriptor).st_mode))
             Os.write(descriptor, "stop\n".toByteArray(), 0, 5)
         } catch (_: Exception) {
         } finally {
@@ -216,8 +222,11 @@ object RootAccess {
         }
     }
 
-    fun policyPidValue(): Int? =
-        runCatching { policyPid.readText().trim().toInt() }.getOrNull()
+    internal fun marker(): String? = runCatching { policyPid.readText().trim() }.getOrNull()
+
+    fun activeMatcher(): String? = RootPolicy.matcher(marker())
+
+    fun policyPidValue(): Int? = marker()?.substringBefore(' ')?.toIntOrNull()
 
     fun policyRunning(): Boolean {
         val pid = policyPidValue() ?: return false
@@ -252,19 +261,22 @@ object RootAccess {
         return RootJob(process.inputStream, process.outputStream, { process.destroy() }, backend = "su")
     }
 
+    internal fun policy(context: Context, options: VpnOptions) =
+        RootPolicy(options, context.applicationInfo.uid) { name ->
+            try {
+                context.packageManager.getApplicationInfo(name, 0).uid
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+        }
+
     internal fun command(context: Context, socket: String, options: VpnOptions?): String {
         val info = context.applicationInfo
         val helper = helperPath(context)
         require(socket.matches(Regex("[a-f0-9-]{36}")))
         if (options == null) return "exec '$helper' --worker $socket ${info.uid}"
         require(options.rootTun && options.enable)
-        return RootPolicy(options, info.uid) { name ->
-            try {
-                context.packageManager.getApplicationInfo(name, 0).uid
-            } catch (_: PackageManager.NameNotFoundException) {
-                null
-            }
-        }.script(
+        return policy(context, options).script(
             helper,
             socket,
             File(context.filesDir, "root-tproxy.fifo").path,
@@ -287,7 +299,7 @@ object RootAccess {
         val result = CompletableFuture<IRootProxy>()
         binding = result
         val args = Shizuku.UserServiceArgs(ComponentName(app, SuiRootService::class.java))
-            .processNameSuffix("ebpf").tag("flclash-ebpf-${android.os.Process.myUid()}").version(1).daemon(false)
+            .processNameSuffix("ebpf").tag("flclash-ebpf-${android.os.Process.myUid()}").version(3).daemon(false)
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, binder: IBinder) {
                 result.complete(IRootProxy.Stub.asInterface(binder))

@@ -204,7 +204,7 @@ extension TrafficTakeoverModeL10n on TrafficTakeoverMode {
   String get label => switch (this) {
     TrafficTakeoverMode.ports => currentAppLocalizations.proxyPortsOnly,
     TrafficTakeoverMode.vpn => 'VPN',
-    TrafficTakeoverMode.ebpf => 'eBPF',
+    TrafficTakeoverMode.tproxy => 'TProxy',
   };
 }
 

@@ -19,8 +19,23 @@ class AppLocalizationsKo extends AppLocalizations {
       'Root 프록시를 시작할 수 없습니다. Root 권한, 커널 지원 및 다른 프록시를 확인하세요.';
 
   @override
+  String get ebpfAcceleration => 'eBPF 가속';
+
+  @override
+  String get ebpfAccelerationDesc => '시작 시 호환성을 확인하고 미지원 시 UID 범위를 사용합니다.';
+
+  @override
+  String get currentMatcher => '현재 일치 방식';
+
+  @override
+  String get ownerFallback => 'xt_owner (자동 전환)';
+
+  @override
+  String get tproxyInactive => 'TProxy 중지됨';
+
+  @override
   String rootTunNote(String status) {
-    return 'eBPF 모드에는 Root 권한이 필요합니다. 현재 상태: $status. 시스템 VPN을 사용하지 않습니다.';
+    return 'TProxy 모드에는 Root 권한이 필요합니다. 현재 상태: $status. 시스템 VPN을 사용하지 않습니다.';
   }
 
   @override
@@ -30,11 +45,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ebpfDenied => '허용되지 않음';
 
   @override
-  String get ebpfPermissionTitle => 'eBPF에 Root 권한을 허용할까요?';
+  String get ebpfPermissionTitle => 'TProxy에 Root 권한을 허용할까요?';
 
   @override
   String get ebpfPermissionBody =>
-      'FlClash는 eBPF 프로그램을 로드하고 트래픽 전달 규칙을 설정한 뒤 중지 시 삭제하기 위해 Root 권한이 필요합니다. 계속을 누르면 Sui로 Root 권한을 요청합니다. KernelSU / Magisk 같은 Root 관리자에서 FlClash에 su 권한을 부여할 수도 있습니다.';
+      'FlClash는 트래픽 전달 규칙을 설정한 뒤 중지 시 삭제하기 위해 Root 권한이 필요합니다. 계속을 누르면 Sui로 Root 권한을 요청합니다. KernelSU / Magisk 같은 Root 관리자에서 FlClash에 su 권한을 부여할 수도 있습니다.';
 
   @override
   String get ebpfContinue => '계속';

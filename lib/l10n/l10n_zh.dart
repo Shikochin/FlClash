@@ -18,8 +18,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rootProxyStartFailed => 'Root 透明代理启动失败。请检查 Root 授权、内核支持和其他代理是否冲突。';
 
   @override
+  String get ebpfAcceleration => 'eBPF 加速';
+
+  @override
+  String get ebpfAccelerationDesc => '启动时自动检测兼容性，不兼容时使用 UID 范围匹配。';
+
+  @override
+  String get currentMatcher => '当前匹配方式';
+
+  @override
+  String get ownerFallback => 'xt_owner（自动回退）';
+
+  @override
+  String get tproxyInactive => 'TProxy 未运行';
+
+  @override
   String rootTunNote(String status) {
-    return '使用 eBPF 模式需要 Root 权限，当前：$status。该模式不占用系统 VPN。';
+    return '使用 TProxy 模式需要 Root 权限，当前：$status。该模式不占用系统 VPN。';
   }
 
   @override
@@ -29,11 +44,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ebpfDenied => '未授予权限';
 
   @override
-  String get ebpfPermissionTitle => '允许 eBPF 使用 Root 权限？';
+  String get ebpfPermissionTitle => '允许 TProxy 使用 Root 权限？';
 
   @override
   String get ebpfPermissionBody =>
-      'FlClash 需要 Root 权限来加载 eBPF 程序、设置流量转发规则，并在停止时清理这些规则。点击“继续”后将通过 Sui 申请权限；你也可以在 KernelSU / Magisk 等 Root 管理器中直接为 FlClash 授予 su 权限。';
+      'FlClash 需要 Root 权限来设置流量转发规则，并在停止时清理这些规则。点击“继续”后将通过 Sui 申请权限；你也可以在 KernelSU / Magisk 等 Root 管理器中直接为 FlClash 授予 su 权限。';
 
   @override
   String get ebpfContinue => '继续';

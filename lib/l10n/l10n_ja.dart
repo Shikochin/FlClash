@@ -19,8 +19,23 @@ class AppLocalizationsJa extends AppLocalizations {
       'Root プロキシを起動できません。Root 権限、カーネルの対応状況、他のプロキシを確認してください。';
 
   @override
+  String get ebpfAcceleration => 'eBPF 高速化';
+
+  @override
+  String get ebpfAccelerationDesc => '起動時に互換性を確認し、非対応の場合は UID 範囲で照合します。';
+
+  @override
+  String get currentMatcher => '現在の照合方法';
+
+  @override
+  String get ownerFallback => 'xt_owner（自動切替）';
+
+  @override
+  String get tproxyInactive => 'TProxy 停止中';
+
+  @override
   String rootTunNote(String status) {
-    return 'eBPF モードには Root 権限が必要です。現在の状態：$status。システム VPN は使用しません。';
+    return 'TProxy モードには Root 権限が必要です。現在の状態：$status。システム VPN は使用しません。';
   }
 
   @override
@@ -30,11 +45,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get ebpfDenied => '未許可';
 
   @override
-  String get ebpfPermissionTitle => 'eBPF に Root 権限を許可しますか？';
+  String get ebpfPermissionTitle => 'TProxy に Root 権限を許可しますか？';
 
   @override
   String get ebpfPermissionBody =>
-      'FlClash は eBPF の読み込み、通信の転送ルールの設定と停止時の削除に Root 権限を使用します。「続ける」をタップすると Sui で Root 権限を申請します。KernelSU / Magisk などの Root マネージャーで FlClash に su 権限を付与することもできます。';
+      'FlClash は 通信の転送ルールの設定と停止時の削除に Root 権限を使用します。「続ける」をタップすると Sui で Root 権限を申請します。KernelSU / Magisk などの Root マネージャーで FlClash に su 権限を付与することもできます。';
 
   @override
   String get ebpfContinue => '続ける';

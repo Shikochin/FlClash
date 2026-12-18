@@ -124,7 +124,7 @@ void main() {
           'options': jsonDecode(jsonEncode(actual)),
           'startedAt': startedAt.millisecondsSinceEpoch,
         }),
-        (options: actual, startedAt: startedAt),
+        (options: actual, startedAt: startedAt, matcher: null),
       );
     });
 

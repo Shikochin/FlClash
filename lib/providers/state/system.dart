@@ -356,6 +356,7 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
   return VpnOptions(
     enable: vpnSetting.enable && !safeMode,
     rootTun: root,
+    ebpfAcceleration: root ? vpnSetting.ebpfAcceleration : null,
     // VpnService.setHttpProxy cannot carry credentials, so an authenticated
     // mixed port is left to TUN instead of declared as the system proxy.
     systemProxy:

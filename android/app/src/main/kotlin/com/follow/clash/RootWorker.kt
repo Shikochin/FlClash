@@ -6,6 +6,7 @@ import android.net.LocalSocketAddress
 import android.os.ParcelFileDescriptor
 import com.follow.clash.common.GlobalState
 import com.follow.clash.service.RootAccess
+import java.io.DataInputStream
 import java.io.DataOutputStream
 
 /** Connects every app process to the root-owned Core daemon, starting it on first use. */
@@ -19,6 +20,7 @@ internal object RootWorker {
         var fd = connect(name, packages)
         if (fd == null) {
             RootAccess.ensureDaemon()
+            retireLegacy(app.applicationInfo.uid)
             repeat(50) {
                 if (fd != null) return@repeat
                 Thread.sleep(100)
@@ -28,6 +30,36 @@ internal object RootWorker {
         RootAccess.daemonConnected = fd != null
         checkNotNull(fd) { "Root daemon unavailable" }
     }.onFailure { GlobalState.log("Root daemon unavailable: $it") }.getOrNull()
+
+    private fun retireLegacy(uid: Int) {
+        LocalSocket().use { socket ->
+            val address = LocalSocketAddress("flclash-root-v2-$uid", LocalSocketAddress.Namespace.ABSTRACT)
+            try {
+                socket.connect(address)
+            } catch (_: java.io.IOException) {
+                return
+            }
+            check(socket.peerCredentials.uid == 0)
+            socket.soTimeout = 2000
+            val input = DataInputStream(socket.inputStream)
+            when (input.read()) {
+                'I'.code -> return
+                'R'.code -> {
+                    // The v2 daemon keeps its listeners across disconnects until CLEAR receives an fd.
+                    DataOutputStream(socket.outputStream).writeInt(0)
+                    val pipe = ParcelFileDescriptor.createPipe()
+                    try {
+                        socket.setFileDescriptorsForSend(arrayOf(pipe[0].fileDescriptor))
+                        socket.outputStream.write(4)
+                        check(input.readLong() == 1L)
+                    } finally {
+                        pipe.forEach { it.close() }
+                    }
+                }
+                else -> error("Unknown legacy root daemon")
+            }
+        }
+    }
 
     private fun connect(name: String, packages: ByteArray): Int? {
         val socket = LocalSocket()

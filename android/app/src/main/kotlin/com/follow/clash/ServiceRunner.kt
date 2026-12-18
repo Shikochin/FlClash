@@ -69,6 +69,7 @@ internal class ServiceRunner(
     suspend fun start(
         options: VpnOptions,
         admitted: () -> Boolean,
+        onFailure: (Throwable) -> Unit = {},
         commit: (RunId) -> Boolean,
     ): Boolean {
         val mode = ServiceMode.of(options)
@@ -84,6 +85,7 @@ internal class ServiceRunner(
             system.startListener().getOrThrow()
             check(commit(run)) { "The run ended before its commit" }
         }.onFailure { error ->
+            onFailure(error)
             log("Unable to start background service: $error")
             owner.binding?.connectedService()?.let { service ->
                 runCatching(service::stop).onFailure {

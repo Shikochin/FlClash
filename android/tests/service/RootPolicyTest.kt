@@ -49,7 +49,12 @@ class RootPolicyTest {
         }
         assertTrue(commands.contains("-m bpf --object-pinned"))
         assertTrue(commands.contains("TPROXY --on-ip ::1"))
-        assertFalse(commands.contains("ip6tables -w 2 -t nat"))
+        assertFalse(commands.contains("uid_rule ip6tables nat"))
+        for (protocol in listOf("tcp", "udp")) {
+            val redirect = "uid_rule iptables nat -I 'OUTPUT ! -o lo -p $protocol --dport 53"
+            assertTrue(commands.lineSequence().any { it.startsWith(redirect) && it.endsWith("REDIRECT --to-ports 15771'") })
+            assertTrue(commands.contains("uid_rule ip6tables mangle -I 'OUTPUT ! -o lo -p $protocol'"))
+        }
         assertFalse(commands.contains("flush"))
         assertFalse(commands.contains("table 52"))
         assertTrue(commands.indexOf("read start") < commands.indexOf("rule add"))
@@ -70,6 +75,30 @@ class RootPolicyTest {
     }
 
     @Test
+    fun `only an equivalent installed policy can be reused`() {
+        val apps = options.accessControlProps.copy(enable = true, acceptList = listOf("browser"))
+        val selected = options.copy(accessControlProps = apps)
+        val marker = "72 ${policy(selected).fingerprint} xt_owner"
+        assertTrue(policy(selected).matches(marker.replace("xt_owner", "ebpf")))
+        assertFalse(policy(selected).matches(marker.substringBeforeLast(' ')))
+        assertFalse(policy(selected).matches(marker.replace("xt_owner", "unknown")))
+        val disabled = selected.copy(ebpfAcceleration = false)
+        assertFalse(policy(disabled).matches(marker))
+        assertFalse(policy(disabled).matches("72 ${policy(disabled).fingerprint} ebpf"))
+        assertTrue(policy(disabled).matches("72 ${policy(disabled).fingerprint} xt_owner"))
+        assertFalse(script(disabled).contains("--netd-bpf"))
+        assertFalse(script(disabled).contains("--pin"))
+        assertTrue(policy(selected).matches(marker))
+        assertTrue(policy(selected.copy(routeAddress = selected.routeAddress.reversed())).matches(marker))
+        assertFalse(policy(selected).matches("72"))
+        assertFalse(policy(selected).matches("0 ${policy(selected).fingerprint}"))
+        assertFalse(policy().matches(marker))
+        assertFalse(policy(selected.copy(ipv6 = false)).matches(marker))
+        assertFalse(policy(selected.copy(routeAddress = listOf("::/0"))).matches(marker))
+        assertFalse(RootPolicy(selected, 10215) { 10043 }.matches(marker))
+    }
+
+    @Test
     fun `no profile or package text reaches a privileged command`() {
         listOf("127.0.0.1/32;echo", "example.com/8", "0.0.0.0/33", "::/129").forEach {
             assertThrows(IllegalArgumentException::class.java) { script(options.copy(routeAddress = listOf(it))) }
@@ -84,6 +113,8 @@ class RootPolicyTest {
         assertTrue(commands.contains("! -d fd7a:115c:a1e0::/48"))
         assertFalse(commands.contains("::/0 dev lo"))
         assertTrue(commands.contains("icmp6-port-unreachable"))
+        assertFalse(commands.contains("uid_rule ip6tables nat"))
+        assertTrue(commands.contains("uid_rule ip6tables mangle -I 'OUTPUT ! -o lo -p udp'"))
     }
 
     @Test
@@ -93,8 +124,9 @@ class RootPolicyTest {
             export PATH=/usr/bin:/bin
             ip() { echo "ip ${'$'}*" >&2; }
             rm() { echo "unpin" >&2; }
-            iptables() { echo "v4 ${'$'}*" >&2; }
+            iptables() { echo --object-pinned; echo "v4 ${'$'}*" >&2; }
             ip6tables() {
+                echo --object-pinned
                 echo "v6 ${'$'}*" >&2
                 [ "${'$'}5" != "-I" ] || [ "${'$'}fail" != yes ]
             }
@@ -108,13 +140,80 @@ class RootPolicyTest {
             child.outputStream.bufferedWriter().use { it.write("start\n") }
             val output = child.inputStream.bufferedReader().readText()
             assertEquals(output, fail == "no", child.waitFor() == 0)
-            assertEquals(fail == "no", output.contains("READY"))
+            assertEquals(fail == "no", output.contains("READY ebpf"))
             assertTrue(output.contains("ip -6 rule del pref 11990"))
             assertTrue(output.contains("ip -4 rule del pref 11990"))
             assertTrue(output.contains("ip -4 route del local"))
             assertEquals(fail == "no", output.contains("v6 -w 2 -t mangle -D"))
             assertTrue(output.indexOf("-D OUTPUT") < output.indexOf("route del"))
             assertTrue(output.trim().endsWith("unpin"))
+        }
+    }
+
+    @Test
+    fun `disabled or unavailable eBPF uses the same UID ranges and rolls back in batches`() {
+        assumeTrue(java.io.File("/bin/sh").canExecute())
+        val mock = """
+            export PATH=/usr/bin:/bin
+            ip() { :; }
+            iptables() { echo --object-pinned; }
+            ip6tables() { [ "${'$'}reason" = extension ] || echo --object-pinned; }
+            helper() {
+                case "${'$'}1" in
+                    --netd-bpf) [ "${'$'}reason" != netd ];;
+                    --pin) echo "helper ${'$'}*"; return 1;;
+                    *) :;;
+                esac
+            }
+            restore() { cat; }
+        """.trimIndent()
+        for (reason in listOf("disabled", "netd", "extension", "pin")) {
+            val commands = script(options.copy(ebpfAcceleration = reason != "disabled")).replace("export PATH=/system/bin:/system/xbin", mock)
+                .replace("'/data/app/test/lib/arm64/libflroot.so'", "helper")
+                .replace("\"\$1-restore\"", "restore")
+            val child = ProcessBuilder("/bin/sh", "-c", "reason=$reason\n$commands").redirectErrorStream(true).start()
+            child.outputStream.bufferedWriter().use { it.write("start\nstop\n") }
+            val output = child.inputStream.bufferedReader().readText()
+            assertEquals(output, 0, child.waitFor())
+            assertTrue(output.contains("READY xt_owner"))
+            assertEquals(reason == "pin", output.contains("--pin"))
+            assertFalse(output.contains("-m bpf"))
+            val lines = output.lines()
+            for (range in listOf("10000-10214", "10216-99999", "1051-1051")) {
+                val matched = lines.filter { it.contains("--uid-owner $range ") }
+                assertEquals(6, matched.count { it.startsWith("-I ") })
+                assertEquals(6, matched.count { it.startsWith("-D ") })
+            }
+            assertEquals(12, lines.count { it == "COMMIT" })
+        }
+    }
+
+    @Test
+    fun `cleanup retries transient errors and reports persistent ones after unwinding`() {
+        assumeTrue(java.io.File("/bin/sh").canExecute())
+        val mock = """
+            export PATH=/usr/bin:/bin
+            ip() {
+                if [ "${'$'}1 ${'$'}2 ${'$'}3" = "-4 rule del" ]; then
+                    echo attempt
+                    n=${'$'}((n+1))
+                    [ "${'$'}n" -gt "${'$'}failures" ]
+                fi
+            }
+            rm() { echo unpin; }
+            iptables() { echo --object-pinned; }
+            ip6tables() { echo --object-pinned; }
+        """.trimIndent()
+        val commands = script().replace("export PATH=/system/bin:/system/xbin", mock)
+            .replace("'/data/app/test/lib/arm64/libflroot.so'", ":")
+        for (failures in 1..2) {
+            val child = ProcessBuilder("/bin/sh", "-c", "failures=$failures\n$commands")
+                .redirectErrorStream(true).start()
+            child.outputStream.bufferedWriter().use { it.write("start\nstop\n") }
+            val output = child.inputStream.bufferedReader().readLines()
+            assertEquals(output.toString(), if (failures == 1) 0 else 3, child.waitFor())
+            assertEquals(2, output.count { it == "attempt" })
+            assertEquals("unpin", output.last())
         }
     }
 
