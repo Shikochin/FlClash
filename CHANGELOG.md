@@ -4,7 +4,12 @@
 
 **Features**
 
+- **android** Match eBPF UIDs with a bitmap-backed hash map (165999b)
 - **tools** Add ad filter subscriptions and controls (4752317)
+
+**Bug Fixes**
+
+- **ci** Stabilize QUIC migration coverage in concord (49fd4ba)
 
 ## v0.9.6.3 (2026-12-18)
 

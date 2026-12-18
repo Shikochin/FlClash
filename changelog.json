@@ -11,9 +11,24 @@
           "type": "feat",
           "entries": [
             {
+              "id": "165999b",
+              "scope": "android",
+              "text": "Match eBPF UIDs with a bitmap-backed hash map"
+            },
+            {
               "id": "4752317",
               "scope": "tools",
               "text": "Add ad filter subscriptions and controls"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "49fd4ba",
+              "scope": "ci",
+              "text": "Stabilize QUIC migration coverage in concord"
             }
           ]
         }
