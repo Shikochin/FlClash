@@ -196,6 +196,7 @@ class RootPolicyTest {
         val mock = """
             export PATH=/usr/bin:/bin
             ip() { :; }
+            rm() { :; }
             iptables() { echo --object-pinned; }
             ip6tables() { echo --object-pinned; }
             helper() {
@@ -277,6 +278,7 @@ class RootPolicyTest {
         val mock = """
             export PATH=/usr/bin:/bin
             ip() { :; }
+            rm() { :; }
             iptables() { echo --object-pinned; }
             ip6tables() { echo --object-pinned; }
             helper() {
