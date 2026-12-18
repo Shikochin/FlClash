@@ -88,6 +88,7 @@ class RootPolicyTest {
         assertTrue(policy(disabled).matches("72 ${policy(disabled).fingerprint} xt_owner"))
         assertFalse(script(disabled).contains("--netd-bpf"))
         assertFalse(script(disabled).contains("--pin"))
+        assertFalse(script(disabled).contains("sepolicy_bin"))
         assertTrue(policy(selected).matches(marker))
         assertTrue(policy(selected.copy(routeAddress = selected.routeAddress.reversed())).matches(marker))
         assertFalse(policy(selected).matches("72"))
@@ -185,6 +186,140 @@ class RootPolicyTest {
                 assertEquals(6, matched.count { it.startsWith("-D ") })
             }
             assertEquals(12, lines.count { it == "COMMIT" })
+        }
+    }
+
+    @Test
+    fun `eBPF grants netd prog_run through available root policy tools in order`() {
+        assumeTrue(java.io.File("/bin/sh").canExecute())
+        val mark = java.io.File.createTempFile("flclash-sepolicy-", ".flag")
+        val mock = """
+            export PATH=/usr/bin:/bin
+            ip() { :; }
+            iptables() { echo --object-pinned; }
+            ip6tables() { echo --object-pinned; }
+            helper() {
+                case "${'$'}1" in
+                    --selinux-type) echo "${'$'}type";;
+                    --netd-bpf) [ -f "${'$'}mark" ];;
+                    --pin) echo "pin ${'$'}*";;
+                    *) :;;
+                esac
+            }
+            ksud() {
+                echo "ksud ${'$'}*"
+                if [ "${'$'}winner" = ksud ]; then : > "${'$'}mark"; return 0; fi
+                return 1
+            }
+            magiskpolicy() {
+                echo "magiskpolicy ${'$'}*"
+                if [ "${'$'}winner" = magiskpolicy ]; then : > "${'$'}mark"; return 0; fi
+                return 1
+            }
+            supolicy() {
+                echo "supolicy ${'$'}*"
+                if [ "${'$'}winner" = supolicy ]; then : > "${'$'}mark"; return 0; fi
+                return 1
+            }
+            restore() { cat; }
+        """.trimIndent()
+        val commands = script().replace("export PATH=/system/bin:/system/xbin", mock)
+            .replace("'/data/app/test/lib/arm64/libflroot.so'", "helper")
+            .replace("\"\$1-restore\"", "restore")
+        try {
+            for ((winner, type) in listOf(
+                "ksud" to "ksu",
+                "magiskpolicy" to "magisk",
+                "supolicy" to "su",
+                "none" to "ksu",
+            )) {
+                mark.delete()
+                val child = ProcessBuilder(
+                    "/bin/sh", "-c", "winner=$winner\ntype=$type\nmark=${mark.path}\n$commands",
+                ).redirectErrorStream(true).start()
+                child.outputStream.bufferedWriter().use { it.write("start\nstop\n") }
+                val output = child.inputStream.bufferedReader().readText()
+                assertEquals(output, 0, child.waitFor())
+                val rule = "allow netd $type bpf prog_run"
+                val invoked = listOf("ksud", "magiskpolicy", "supolicy")
+                    .filter { output.contains("eBPF sepolicy: $it ") }
+                val expected = when (winner) {
+                    "ksud" -> listOf("ksud")
+                    "magiskpolicy" -> listOf("ksud", "magiskpolicy")
+                    else -> listOf("ksud", "magiskpolicy", "supolicy")
+                }
+                assertEquals(output, expected, invoked)
+                if (winner == "none") {
+                    assertTrue(output.contains("READY xt_owner"))
+                    assertTrue(output.contains("no available tool applied the rule"))
+                    assertTrue(output.indexOf("eBPF sepolicy: ksud ") <
+                        output.indexOf("eBPF sepolicy: magiskpolicy "))
+                    assertTrue(output.indexOf("eBPF sepolicy: magiskpolicy ") <
+                        output.indexOf("eBPF sepolicy: supolicy "))
+                } else {
+                    assertTrue(output.contains("eBPF sepolicy: $winner applied '$rule'"))
+                    assertTrue(output.contains("READY ebpf"))
+                    assertEquals(
+                        expected.map { output.indexOf("eBPF sepolicy: $it ") }.sorted(),
+                        expected.map { output.indexOf("eBPF sepolicy: $it ") },
+                    )
+                }
+            }
+        } finally {
+            mark.delete()
+        }
+    }
+
+    @Test
+    fun `eBPF skips policy changes when already allowed or the root domain is unknown`() {
+        assumeTrue(java.io.File("/bin/sh").canExecute())
+        val mark = java.io.File.createTempFile("flclash-sepolicy-", ".flag")
+        val mock = """
+            export PATH=/usr/bin:/bin
+            ip() { :; }
+            iptables() { echo --object-pinned; }
+            ip6tables() { echo --object-pinned; }
+            helper() {
+                case "${'$'}1" in
+                    --selinux-type) if [ "${'$'}type" = unknown ]; then return 1; else echo "${'$'}type"; fi;;
+                    --netd-bpf) [ -f "${'$'}mark" ];;
+                    --pin) echo "pin ${'$'}*";;
+                    *) :;;
+                esac
+            }
+            ksud() { echo "ksud ${'$'}*"; return 0; }
+            magiskpolicy() { echo "magiskpolicy ${'$'}*"; return 0; }
+            supolicy() { echo "supolicy ${'$'}*"; return 0; }
+            restore() { cat; }
+        """.trimIndent()
+        val commands = script().replace("export PATH=/system/bin:/system/xbin", mock)
+            .replace("'/data/app/test/lib/arm64/libflroot.so'", "helper")
+            .replace("\"\$1-restore\"", "restore")
+        try {
+            mark.writeText("")
+            var child = ProcessBuilder("/bin/sh", "-c", "type=ksu\nmark=${mark.path}\n$commands")
+                .redirectErrorStream(true).start()
+            child.outputStream.bufferedWriter().use { it.write("start\nstop\n") }
+            var output = child.inputStream.bufferedReader().readText()
+            assertEquals(output, 0, child.waitFor())
+            assertTrue(output.contains("READY ebpf"))
+            assertFalse(output.contains("ksud"))
+            assertFalse(output.contains("magiskpolicy"))
+            assertFalse(output.contains("supolicy"))
+
+            mark.delete()
+            child = ProcessBuilder("/bin/sh", "-c", "type=unknown\nmark=${mark.path}\n$commands")
+                .redirectErrorStream(true).start()
+            child.outputStream.bufferedWriter().use { it.write("start\nstop\n") }
+            output = child.inputStream.bufferedReader().readText()
+            assertEquals(output, 0, child.waitFor())
+            assertTrue(output.contains("cannot determine root domain"))
+            assertTrue(output.contains("READY xt_owner"))
+            assertFalse(output.contains("eBPF sepolicy: ksud"))
+            assertFalse(output.contains("eBPF sepolicy: magiskpolicy"))
+            assertFalse(output.contains("eBPF sepolicy: supolicy"))
+        } finally {
+            mark.delete()
         }
     }
 

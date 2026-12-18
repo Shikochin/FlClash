@@ -19,19 +19,11 @@ class AppLocalizationsKo extends AppLocalizations {
       'Root 프록시를 시작할 수 없습니다. Root 권한, 커널 지원 및 다른 프록시를 확인하세요.';
 
   @override
-  String get ebpfAcceleration => 'eBPF 가속';
+  String get matcherMode => '매칭 방식';
 
   @override
-  String get ebpfAccelerationDesc => '시작 시 호환성을 확인하고 미지원 시 UID 범위를 사용합니다.';
-
-  @override
-  String get currentMatcher => '현재 일치 방식';
-
-  @override
-  String get ownerFallback => 'xt_owner (자동 전환)';
-
-  @override
-  String get tproxyInactive => 'TProxy 중지됨';
+  String get matcherModeDesc =>
+      'eBPF를 선택하면 시작 시 netd에 임시 SELinux 권한을 부여합니다(재부팅 시 해제). 사용할 수 없으면 xt_owner로 자동 전환합니다.';
 
   @override
   String rootTunNote(String status) {

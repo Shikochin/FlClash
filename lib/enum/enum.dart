@@ -203,6 +203,19 @@ enum TrafficTakeoverMode {
   }
 }
 
+enum TProxyMatcher {
+  xtOwner(false, 'xt_owner'),
+  ebpf(true, 'eBPF');
+
+  const TProxyMatcher(this.accelerate, this.label);
+
+  final bool accelerate;
+  final String label;
+
+  static TProxyMatcher of(bool accelerate) =>
+      accelerate ? TProxyMatcher.ebpf : TProxyMatcher.xtOwner;
+}
+
 enum AccessControlMode { acceptSelected, rejectSelected }
 
 enum AccessSortType { none, name, time }

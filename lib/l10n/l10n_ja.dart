@@ -19,19 +19,11 @@ class AppLocalizationsJa extends AppLocalizations {
       'Root プロキシを起動できません。Root 権限、カーネルの対応状況、他のプロキシを確認してください。';
 
   @override
-  String get ebpfAcceleration => 'eBPF 高速化';
+  String get matcherMode => '照合方法';
 
   @override
-  String get ebpfAccelerationDesc => '起動時に互換性を確認し、非対応の場合は UID 範囲で照合します。';
-
-  @override
-  String get currentMatcher => '現在の照合方法';
-
-  @override
-  String get ownerFallback => 'xt_owner（自動切替）';
-
-  @override
-  String get tproxyInactive => 'TProxy 停止中';
+  String get matcherModeDesc =>
+      'eBPF を選択した場合、起動時に netd へ一時的な SELinux 権限を付与します（再起動で失効）。利用できない場合は xt_owner に自動的にフォールバックします。';
 
   @override
   String rootTunNote(String status) {

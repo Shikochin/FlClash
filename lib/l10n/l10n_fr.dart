@@ -19,20 +19,11 @@ class AppLocalizationsFr extends AppLocalizations {
       'Échec du proxy root. Vérifiez les droits root, le noyau et les autres proxys actifs.';
 
   @override
-  String get ebpfAcceleration => 'Accélération eBPF';
+  String get matcherMode => 'Méthode de correspondance';
 
   @override
-  String get ebpfAccelerationDesc =>
-      'Vérifie la compatibilité au démarrage et utilise les plages UID si nécessaire.';
-
-  @override
-  String get currentMatcher => 'Filtre actif';
-
-  @override
-  String get ownerFallback => 'xt_owner (repli automatique)';
-
-  @override
-  String get tproxyInactive => 'TProxy inactif';
+  String get matcherModeDesc =>
+      'Si eBPF est sélectionné, netd reçoit une autorisation SELinux temporaire au démarrage (perdue au redémarrage) ; en cas d’indisponibilité, xt_owner est utilisé automatiquement.';
 
   @override
   String rootTunNote(String status) {

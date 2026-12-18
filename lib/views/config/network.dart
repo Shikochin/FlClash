@@ -9,7 +9,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
-import 'package:fl_clash/providers/app.dart' show androidServiceViewProvider;
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/views/config/override.dart';
@@ -598,30 +597,6 @@ List<Widget> networkOptionsItems({
   ];
 }
 
-class _TProxyMatcher extends ConsumerWidget {
-  const _TProxyMatcher();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = context.appLocalizations;
-    final value = ref.watch(
-      androidServiceViewProvider.select((view) {
-        if (!view.known) return l.unknown;
-        final run = view.last?.actual;
-        if (run == null || !run.options.rootTun) return l.tproxyInactive;
-        return switch (run.matcher) {
-          'ebpf' => 'eBPF',
-          'xt_owner' when run.options.ebpfAcceleration != false =>
-            l.ownerFallback,
-          'xt_owner' => 'xt_owner',
-          _ => l.unknown,
-        };
-      }),
-    );
-    return ListItem(title: Text(l.currentMatcher), subtitle: Text(value));
-  }
-}
-
 class VpnSections extends ConsumerWidget {
   const VpnSections({super.key});
 
@@ -639,15 +614,21 @@ class VpnSections extends ConsumerWidget {
           generateSection(
             title: mode.label,
             items: [
-              _vpnToggle(
-                title: (l) => l.ebpfAcceleration,
-                select: (s) => s.ebpfAcceleration,
-                update: (s, value) => s.copyWith(ebpfAcceleration: value),
+              ConfigOptionsItem<TProxyMatcher>(
+                title: (l) => l.matcherMode,
+                options: TProxyMatcher.values,
+                textBuilder: (mode) => mode.label,
+                selector: vpnSettingProvider.select(
+                  (state) => TProxyMatcher.of(state.ebpfAcceleration),
+                ),
+                onChanged: _vpnWriter(
+                  (state, value) =>
+                      state.copyWith(ebpfAcceleration: value.accelerate),
+                ),
               ),
-              const _TProxyMatcher(),
               const Ipv6Item(),
             ],
-            footer: appLocalizations.ebpfAccelerationDesc,
+            footer: appLocalizations.matcherModeDesc,
           )
         else if (mode == TrafficTakeoverMode.vpn)
           generateSection(

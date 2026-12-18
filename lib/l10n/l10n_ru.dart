@@ -19,20 +19,11 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось запустить root-прокси. Проверьте права root, поддержку ядра и другие активные прокси.';
 
   @override
-  String get ebpfAcceleration => 'Ускорение eBPF';
+  String get matcherMode => 'Метод сопоставления';
 
   @override
-  String get ebpfAccelerationDesc =>
-      'При запуске проверяется совместимость. Если нет поддержки, используются диапазоны UID.';
-
-  @override
-  String get currentMatcher => 'Текущий фильтр';
-
-  @override
-  String get ownerFallback => 'xt_owner (автоматическая замена)';
-
-  @override
-  String get tproxyInactive => 'TProxy не запущен';
+  String get matcherModeDesc =>
+      'Если выбран eBPF, при запуске netd временно получает разрешение SELinux (сбрасывается после перезагрузки); если оно недоступно, автоматически используется xt_owner.';
 
   @override
   String rootTunNote(String status) {

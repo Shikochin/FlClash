@@ -18,19 +18,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rootProxyStartFailed => 'Root 透明代理启动失败。请检查 Root 授权、内核支持和其他代理是否冲突。';
 
   @override
-  String get ebpfAcceleration => 'eBPF 加速';
+  String get matcherMode => '匹配方式';
 
   @override
-  String get ebpfAccelerationDesc => '启动时自动检测兼容性，不兼容时使用 UID 范围匹配。';
-
-  @override
-  String get currentMatcher => '当前匹配方式';
-
-  @override
-  String get ownerFallback => 'xt_owner（自动回退）';
-
-  @override
-  String get tproxyInactive => 'TProxy 未运行';
+  String get matcherModeDesc =>
+      '若选择 eBPF，启动时会临时授予 netd SELinux 权限（重启后失效），不可用时自动回退到 xt_owner。';
 
   @override
   String rootTunNote(String status) {

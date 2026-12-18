@@ -126,35 +126,17 @@ abstract class AppLocalizations {
   /// **'Root proxy failed to start. Check root access, kernel support and other active proxies.'**
   String get rootProxyStartFailed;
 
-  /// No description provided for @ebpfAcceleration.
+  /// No description provided for @matcherMode.
   ///
   /// In en, this message translates to:
-  /// **'eBPF acceleration'**
-  String get ebpfAcceleration;
+  /// **'Matcher'**
+  String get matcherMode;
 
-  /// No description provided for @ebpfAccelerationDesc.
+  /// No description provided for @matcherModeDesc.
   ///
   /// In en, this message translates to:
-  /// **'Check compatibility at startup and use UID ranges if unsupported.'**
-  String get ebpfAccelerationDesc;
-
-  /// No description provided for @currentMatcher.
-  ///
-  /// In en, this message translates to:
-  /// **'Current matcher'**
-  String get currentMatcher;
-
-  /// No description provided for @ownerFallback.
-  ///
-  /// In en, this message translates to:
-  /// **'xt_owner (automatic fallback)'**
-  String get ownerFallback;
-
-  /// No description provided for @tproxyInactive.
-  ///
-  /// In en, this message translates to:
-  /// **'TProxy inactive'**
-  String get tproxyInactive;
+  /// **'If eBPF is selected, netd is temporarily granted SELinux permission at startup (lost on reboot), falling back to xt_owner when unavailable.'**
+  String get matcherModeDesc;
 
   /// No description provided for @rootTunNote.
   ///

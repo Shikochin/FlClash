@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <grp.h>
 #include <limits.h>
+#include <ctype.h>
 #include <sys/prctl.h>
 #include <linux/bpf.h>
 #include <sys/syscall.h>
@@ -276,14 +277,35 @@ static int run_daemon(const char *name, const char *owner_arg) {
     return run(sock, owner);
 }
 
+static ssize_t current_context(char *context, size_t size) {
+    int fd = open("/proc/self/attr/current", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, context, size - 1);
+    close(fd);
+    if (n <= 0 || n == (ssize_t)size - 1) return -1;
+    while (n > 0 && (context[n - 1] == '\0' || isspace((unsigned char)context[n - 1]))) n--;
+    context[n] = '\0';
+    return n;
+}
+
+static int print_selinux_type(void) {
+    char context[256] = {0};
+    if (current_context(context, sizeof(context)) <= 0) return 1;
+    if (strncmp(context, "u:r:", 4) != 0) return 1;
+    char *type = context + 4;
+    char *end = strchr(type, ':');
+    if (!end || end == type || end[1] == '\0') return 1;
+    for (char *p = type; p < end; p++) {
+        if (!isalnum((unsigned char)*p) && *p != '_') return 1;
+    }
+    *end = '\0';
+    return printf("%s\n", type) < 0;
+}
+
 // netd must be able to re-commit every xt_bpf rule when a network changes.
 static int netd_can_run_filter(void) {
     char context[256] = {0};
-    int fd = open("/proc/self/attr/current", O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
-    ssize_t n = read(fd, context, sizeof(context) - 1);
-    close(fd);
-    if (n <= 0 || n == sizeof(context) - 1) return 0;
+    if (current_context(context, sizeof(context)) <= 0) return 0;
     void *lib = dlopen("libselinux.so", RTLD_NOW | RTLD_LOCAL);
     if (!lib) return 0;
     int (*check)(const char *, const char *, const char *, const char *, void *) =
@@ -294,6 +316,8 @@ static int netd_can_run_filter(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && getuid() == 0 && !strcmp(argv[1], "--netd-bpf"))
         return netd_can_run_filter() ? 0 : 1;
+    if (argc == 2 && getuid() == 0 && !strcmp(argv[1], "--selinux-type"))
+        return print_selinux_type();
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--pin"))
         return pin_filter(argv[2], argv[3]);
     if (argc == 4 && getuid() == 0 && !strcmp(argv[1], "--daemon"))

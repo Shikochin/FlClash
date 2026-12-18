@@ -1,7 +1,6 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -172,55 +171,15 @@ void main() {
       expect((vpn.enable, vpn.rootTun), (true, true));
       expect(find.byType(VpnSystemProxyItem), findsNothing);
       expect(find.byType(Ipv6Item), findsOneWidget);
-      expect(find.text(l.currentMatcher), findsOneWidget);
+      expect(find.text(l.matcherMode), findsOneWidget);
       expect(vpn.ebpfAcceleration, isTrue);
-      await tester.tap(find.text(l.ebpfAcceleration));
+      expect(find.text('eBPF'), findsOneWidget);
+      await tester.tap(find.text(l.matcherMode));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('xt_owner').last);
       await tester.pumpAndSettle();
       expect(container.read(vpnSettingProvider).ebpfAcceleration, isFalse);
-      final view = container.read(androidServiceViewProvider.notifier);
-      Future<void> observe(String? matcher, bool auto) async {
-        view.display(
-          ServiceObservation.fromSnapshot(1, {
-            'seq': 1,
-            'intent': 1,
-            'wanted': matcher != null,
-            'paused': false,
-            'settled': true,
-            if (matcher != null) ...{
-              'run': {'generation': 1, 'serial': 1},
-              'actual': {
-                'matcher': matcher,
-                'startedAt': 1000,
-                'options': {
-                  'rootTun': true,
-                  'enable': true,
-                  'ebpfAcceleration': auto,
-                  'port': 7890,
-                  'ipv6': false,
-                  'dnsHijacking': true,
-                  'accessControlProps': <String, dynamic>{},
-                  'allowBypass': false,
-                  'systemProxy': false,
-                  'bypassDomain': <String>[],
-                },
-              },
-            },
-          }),
-        );
-        await tester.pumpAndSettle();
-      }
-
-      await observe('xt_owner', true);
-      expect(find.text(l.ownerFallback), findsOneWidget);
-      await observe('xt_owner', false);
       expect(find.text('xt_owner'), findsOneWidget);
-      await observe('ebpf', true);
-      expect(find.text('eBPF'), findsOneWidget);
-      view.display(null);
-      await tester.pumpAndSettle();
-      expect(find.text('eBPF'), findsNothing);
-      await observe(null, false);
-      expect(find.text(l.tproxyInactive), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(Ipv6Item),
@@ -233,14 +192,20 @@ void main() {
       vpn = container.read(vpnSettingProvider);
       expect((vpn.enable, vpn.rootTun), (false, false));
       expect(find.byType(Ipv6Item), findsNothing);
+      expect(find.text(l.matcherMode), findsNothing);
       await select('VPN');
       vpn = container.read(vpnSettingProvider);
       expect((vpn.enable, vpn.rootTun, vpn.ipv6), (true, false, true));
       expect(find.byType(VpnSystemProxyItem), findsOneWidget);
+      expect(find.text(l.matcherMode), findsNothing);
       await select('TProxy');
       expect(find.text(l.ebpfPermissionTitle), findsNothing);
       expect(requests, 1);
-      expect(container.read(vpnSettingProvider).rootTun, isTrue);
+      vpn = container.read(vpnSettingProvider);
+      expect(vpn.rootTun, isTrue);
+      expect(vpn.ebpfAcceleration, isFalse);
+      expect(find.text(l.matcherMode), findsOneWidget);
+      expect(find.text('xt_owner'), findsOneWidget);
     });
 
     testWidgets('a refused root request leaves the previous mode selected', (
