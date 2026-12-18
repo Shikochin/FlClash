@@ -7,6 +7,32 @@ on:
       - '**'
     tags:
       - 'v*'
+    # Filter branch pushes only. Release tags and manual runs stay independent.
+    paths:
+      - '.github/workflows/build.yaml'
+      - '.gitmodules'
+      - 'android/**'
+      - 'arb/**'
+      - 'assets/**'
+      - 'lib/**'
+      - 'concord'
+      - 'plugins/prism_ui'
+      - 'plugins/**'
+      - 'services/helper/**'
+      - 'test/**'
+      - 'integration_test/**'
+      - 'tool/**'
+      - '!tool/build_site.sh'
+      - '!tool/render_site.mjs'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'analysis_options.yaml'
+      - 'lint_options.yaml'
+      - 'build.yaml'
+      - 'build_config.yaml'
+      - 'l10n.yaml'
+      - 'changelog.json'
+      - '!**/*.md'
   workflow_dispatch:
 
 concurrency:
