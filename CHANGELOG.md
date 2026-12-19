@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.6.6 (2026-12-19)
+
+**Bug Fixes**
+
+- **android** Recover root proxy routing after a soft reboot (8b13d24)
+- **core** Unregister timed-out watch before reporting it lost (5ca8d09)
+- **android** Filter direct DNS without disabling proxy Fake-IP in root mode (ac564c8)
+
 ## v0.9.6.5 (2026-12-18)
 
 **Bug Fixes**
