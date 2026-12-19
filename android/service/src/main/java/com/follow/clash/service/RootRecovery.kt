@@ -42,6 +42,31 @@ internal object RootRecovery {
             log -t FlClashRoot "$tool: $mode owned rules"
           fi
         }
+        remove_orphan_bpf() (
+          # Rule numbers are stable only while we hold the system xtables lock.
+          exec 8</system/etc/xtables.lock || exit 1
+          flock -n 0 <&8 || exit 1
+          "$1" -t mangle -S OUTPUT >/dev/null 2>&1 && exit 1
+          [ "$?" = 4 ] || exit 1
+          export XTABLES_LOCKFILE="$state/xtables"
+          "$1-save" >"$state/save" || exit 1
+          awk -v tag="$2" -v pin="/sys/fs/bpf/flclash_$previous" '
+            /^\*/ {table=substr($1,2); n=0}
+            $1=="-A" && $2=="OUTPUT" {
+              n++
+              if (table!="mangle" && table!="nat" && table!="filter") next
+              if (!index($0,"-m bpf --object-pinned " pin " ")) next
+              if (index($0,"--comment " tag " ") || index($0,"--comment \"" tag "\" ")) rule[++count]=n
+            }
+            /^COMMIT/ && count {
+              print "*" table
+              while (count) print "-D OUTPUT " rule[count--]
+              print "COMMIT"
+            }
+          ' "$state/save" >"$state/orphan" || exit 1
+          [ -s "$state/orphan" ] || exit 1
+          "$1-restore" -n <"$state/orphan"
+        )
         selector() {
           ip "-$1" rule show pref "$pref" | awk -v p="$pref:" -v t="$table" '
             $1==p && $2=="from" && $3=="all" && $4=="fwmark" && $5=="0x40000000/0x40000000" && $6=="lookup" && $7==t && NF==7 {print "owned"; next}
@@ -68,7 +93,11 @@ internal object RootRecovery {
           read -r previous <"$state/owner" || return 1
           echo "$previous" | grep -Eq '^[0-9a-f]{32}$' || return 1
           for t in iptables ip6tables; do
-            sync_filter "$t" remove "flclash_$${owner}_$previous" || return 1
+            old_tag="flclash_$${owner}_$previous"
+            if ! sync_filter "$t" remove "$old_tag"; then
+              remove_orphan_bpf "$t" "$old_tag" || return 1
+              sync_filter "$t" remove "$old_tag" || return 1
+            fi
           done
           for family in 4 6; do
             if grep -q "^$family " "$state/routes" && [ "$(selector "$family")" = owned ]; then

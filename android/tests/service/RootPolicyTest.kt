@@ -355,6 +355,59 @@ class RootPolicyTest {
     }
 
     @Test
+    fun `orphan cleanup selects only the previous tagged BPF rules in reverse order`() {
+        assumeTrue(java.io.File("/bin/sh").canExecute())
+        val recovery = RootRecovery.prepare(10215, "a".repeat(32), 123, 456)
+        val function = recovery.substringAfter("remove_orphan_bpf()").substringBefore("selector()")
+            .replace("/system/etc/xtables.lock", "/dev/null")
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val script = """
+                state='${dir.path}'
+                previous=old
+                flock() { return 0; }
+                tool() { return 4; }
+                remove_orphan_bpf() $function
+                remove_orphan_bpf tool flclash_10215_old
+            """.trimIndent()
+            val rule = "-m bpf --object-pinned /sys/fs/bpf/flclash_old -m comment --comment flclash_10215_old -j MARK"
+            dir.resolve("tool-save").apply {
+                writeText(
+                    """
+                    #!/bin/sh
+                    cat <<'END'
+                    *mangle
+                    -A OUTPUT -j ACCEPT
+                    -A OUTPUT $rule
+                    -A OUTPUT ${rule.replace("10215", "10216")}
+                    -A OUTPUT ${rule.replace("flclash_old", "flclash_new")}
+                    -A PREROUTING $rule
+                    -A OUTPUT $rule
+                    COMMIT
+                    *nat
+                    -A OUTPUT $rule
+                    COMMIT
+                    END
+                    """.trimIndent(),
+                )
+                setExecutable(true)
+            }
+            dir.resolve("tool-restore").apply {
+                writeText("#!/bin/sh\ncat\n")
+                setExecutable(true)
+            }
+            val child = ProcessBuilder("/bin/sh", "-c", script).apply {
+                environment()["PATH"] = "$dir:${environment()["PATH"]}"
+            }.redirectErrorStream(true).start()
+            val output = child.inputStream.bufferedReader().readText()
+            assertEquals(output, 0, child.waitFor())
+            assertEquals("*mangle\n-D OUTPUT 5\n-D OUTPUT 2\nCOMMIT\n*nat\n-D OUTPUT 1\nCOMMIT\n", output)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `persistent policy keeps its fifo control and removes its pid on cleanup`() {
         val commands = policy().script(
             "/data/app/test/lib/arm64/libflroot.so",

@@ -156,17 +156,30 @@ object RootAccess {
     // The policy marker is created only after routing is installed. Its timestamp
     // belongs to the running policy, independent of the UI process lifetime.
     fun activeSince(): Long? {
-        if (!daemonConnected || !policyRunning()) return null
-        return runCatching {
-            val fd = Os.open(policyControl.path, OsConstants.O_WRONLY or OsConstants.O_NONBLOCK or
-                OsConstants.O_NOFOLLOW, 0)
-            try {
-                check(OsConstants.S_ISFIFO(Os.fstat(fd).st_mode))
-                policyPid.lastModified().takeIf { it > 0L }
-            } finally {
-                Os.close(fd)
+        if (!daemonConnected || !policyProcessExists() || policyReaderPresent() != true) return null
+        return policyPid.lastModified().takeIf { it > 0L }
+    }
+
+    private fun policyReaderPresent(): Boolean? {
+        val fd = try {
+            Os.open(
+                policyControl.path,
+                OsConstants.O_WRONLY or OsConstants.O_NONBLOCK or OsConstants.O_NOFOLLOW,
+                0,
+            )
+        } catch (error: ErrnoException) {
+            return when (error.errno) {
+                OsConstants.ENXIO, OsConstants.ENOENT -> false
+                else -> null
             }
-        }.getOrNull()
+        }
+        return try {
+            OsConstants.S_ISFIFO(Os.fstat(fd).st_mode)
+        } catch (_: ErrnoException) {
+            null
+        } finally {
+            runCatching { Os.close(fd) }
+        }
     }
 
     fun daemonName(): String = "flclash-root-v3-${app.applicationInfo.uid}"
@@ -243,7 +256,10 @@ object RootAccess {
 
     fun policyPidValue(): Int? = marker()?.substringBefore(' ')?.toIntOrNull()
 
-    fun policyRunning(): Boolean {
+    // A recycled PID can outlive the policy's FIFO reader after a soft reboot.
+    fun policyRunning(): Boolean = policyProcessExists() && policyReaderPresent() != false
+
+    private fun policyProcessExists(): Boolean {
         val pid = policyPidValue() ?: return false
         if (pid <= 0) return false
         return try {
