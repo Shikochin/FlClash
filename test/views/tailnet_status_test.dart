@@ -257,6 +257,99 @@ void main() {
     expect(find.text('This device is no longer available.'), findsOneWidget);
   });
 
+  testWidgets('devices go by their MagicDNS name, not the OS hostname', (
+    tester,
+  ) async {
+    const status = MeshStatus(
+      state: MeshState.running,
+      name: 'example.net',
+      exitNode: 'r',
+      own: MeshPeer(
+        id: 'me',
+        name: 'DESKTOP-OWN',
+        dnsName: 'study.tail.example',
+        addrs: ['100.64.0.1'],
+      ),
+      peers: [
+        MeshPeer(
+          id: 'r',
+          name: 'OpenWrt',
+          dnsName: 'attic.tail.example.',
+          online: true,
+          exitOption: true,
+          addrs: ['100.64.0.2'],
+        ),
+        MeshPeer(
+          id: 's',
+          name: 'box',
+          dnsName: 'box.other.example',
+          online: true,
+        ),
+        MeshPeer(id: 'n', name: 'unnamed', online: true),
+      ],
+    );
+    await pump(tester, const Size(390, 2000), status);
+    expect(find.text('study'), findsOneWidget);
+    expect(find.text('DESKTOP-OWN'), findsNothing);
+    expect(find.text('box.other.example'), findsOneWidget);
+    expect(find.text('unnamed'), findsOneWidget);
+    expect(find.text('OpenWrt'), findsNothing);
+    expect(find.text('attic'), findsNWidgets(2), reason: 'exit node and row');
+    expect(
+      tester.getTopLeft(find.text('attic').last).dy,
+      lessThan(tester.getTopLeft(find.text('box.other.example')).dy),
+    );
+    await tester.tap(find.text('attic').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Device name'), findsWidgets);
+    expect(find.text('OpenWrt'), findsNothing);
+  });
+
+  group('a device name', () {
+    String named(String dnsName, {String? own = 'study.tail.example'}) =>
+        MeshStatus(
+          state: MeshState.running,
+          own: own == null
+              ? null
+              : MeshPeer(id: 'me', name: 'DESKTOP-OWN', dnsName: own),
+        ).nameOf(MeshPeer(id: 'r', name: 'OpenWrt.local', dnsName: dnsName));
+
+    test('drops the suffix of this tailnet', () {
+      expect(named('attic.tail.example.'), 'attic');
+      expect(named('attic.tail.example', own: 'study.tail.example.'), 'attic');
+    });
+
+    test('keeps the suffix of another tailnet', () {
+      expect(named('box.other.example.'), 'box.other.example');
+    });
+
+    test('stays whole when the suffix differs in case', () {
+      expect(named('attic.Tail.Example.'), 'attic.Tail.Example');
+    });
+
+    test('stays whole without this device in the status', () {
+      expect(named('box.other.example.', own: null), 'box.other.example');
+    });
+
+    test('stays whole when this device has no DNS name', () {
+      expect(named('box.other.example.', own: ''), 'box.other.example');
+    });
+
+    test('takes a single-label DNS name of this device as the suffix', () {
+      expect(named('box.study.', own: 'study'), 'box');
+      expect(named('box.other.example.', own: 'study'), 'box.other.example');
+    });
+
+    test('drops a suffix only on a label boundary', () {
+      expect(named('box.notstudy.', own: 'study'), 'box.notstudy');
+    });
+
+    test('is the hostname only without a DNS name', () {
+      expect(named(''), 'OpenWrt.local');
+      expect(named('.'), 'OpenWrt.local');
+    });
+  });
+
   testWidgets(
     'an empty network does not poll, and a large one builds only visible rows',
     (tester) async {

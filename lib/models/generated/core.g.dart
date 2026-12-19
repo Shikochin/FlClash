@@ -576,6 +576,7 @@ Map<String, dynamic> _$DelayToJson(_Delay instance) => <String, dynamic>{
 
 _OutboundIpParams _$OutboundIpParamsFromJson(Map<String, dynamic> json) =>
     _OutboundIpParams(
+      reuse: json['reuse'] as String?,
       proxyName: json['proxy-name'] as String? ?? '',
       urls:
           (json['urls'] as List<dynamic>?)?.map((e) => e as String).toList() ??
@@ -585,6 +586,7 @@ _OutboundIpParams _$OutboundIpParamsFromJson(Map<String, dynamic> json) =>
 
 Map<String, dynamic> _$OutboundIpParamsToJson(_OutboundIpParams instance) =>
     <String, dynamic>{
+      'reuse': instance.reuse,
       'proxy-name': instance.proxyName,
       'urls': instance.urls,
       'timeout': instance.timeout,
@@ -601,6 +603,8 @@ _OutboundIpResult _$OutboundIpResultFromJson(Map<String, dynamic> json) =>
               .toList() ??
           const [],
       error: json['error'] as String?,
+      route: json['route'] as String?,
+      reused: json['reused'] as bool? ?? false,
       coreEpoch: (json['core-epoch'] as num?)?.toInt() ?? 0,
       routeVersion: (json['route-version'] as num?)?.toInt() ?? 0,
     );
@@ -612,6 +616,8 @@ Map<String, dynamic> _$OutboundIpResultToJson(_OutboundIpResult instance) =>
       'delay': instance.delay,
       'chains': instance.chains,
       'error': instance.error,
+      'route': instance.route,
+      'reused': instance.reused,
       'core-epoch': instance.coreEpoch,
       'route-version': instance.routeVersion,
     };

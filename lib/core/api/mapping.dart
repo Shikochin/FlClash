@@ -273,6 +273,8 @@ models.OutboundIpResult outboundIpResultOf(OutboundIp result) =>
       delay: result.delay,
       chains: result.chains,
       error: result.error,
+      route: result.route,
+      reused: result.reused,
       coreEpoch: result.stamp.epoch,
       routeVersion: result.stamp.version,
     );

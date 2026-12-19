@@ -1186,17 +1186,17 @@ enum CoreStatus { connecting, connected, disconnected }
 
 enum UpdatingScope { core, local }
 
-/// Why the Android service gave up a start, by the code `ServiceStateMachine`
-/// sends with its stopped report.
-enum ServiceStartFailure {
+/// Why the Android service stopped, as reported by `ServiceStateMachine`.
+enum ServiceFailure {
   vpnPermission('vpn_permission'),
   rootProxy('root_proxy'),
-  service('service');
+  service('service'),
+  tun('tun');
 
   final String code;
 
-  const ServiceStartFailure(this.code);
+  const ServiceFailure(this.code);
 
-  static ServiceStartFailure? fromCode(Object? code) =>
+  static ServiceFailure? fromCode(Object? code) =>
       values.where((it) => it.code == code).firstOrNull;
 }

@@ -408,6 +408,7 @@ class _Observations {
     int? through,
     int? subscription,
     String? failure,
+    String? failureMessage,
     int? failed,
   }) async {
     await messenger.handlePlatformMessage(
@@ -423,6 +424,7 @@ class _Observations {
           'settled': settled,
           'owner': owner,
           'failure': failure,
+          'failureMessage': failureMessage,
           'failedOperation': failed,
           'run': actual == null ? null : {'generation': 44, 'serial': serial},
           'actual': actual,
@@ -1724,47 +1726,56 @@ void main() {
       },
     );
 
-    testWidgets(
-      'only the current observed failure appears and replay is silent',
-      (tester) async {
+    for (final (title, failure, reason) in [
+      (
+        'only the current observed failure appears and replay is silent',
+        'vpn_permission',
+        null,
+      ),
+      (
+        'a service TUN failure shows the current run reason once',
+        'tun',
+        'tun poller failed',
+      ),
+    ]) {
+      testWidgets(title, (tester) async {
         loadAppLocalizations(const Locale('en'));
-        await tester.pumpWidget(
+        Future<void> showApp() => tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
             child: const TestApp(child: SizedBox()),
           ),
         );
+        Future<void> report(int revision) => observations.emit(
+          failure: failure,
+          failureMessage: reason,
+          failed: revision,
+        );
+        await showApp();
         await tester.runAsync(() async {
           await action.setRunning(true);
           observations.actual = null;
-          await observations.emit(failure: 'vpn_permission', failed: 0);
+          await report(0);
         });
-        await tester.pump();
         final message = find.text(
-          currentAppLocalizations.vpnPermissionNotGranted,
+          reason == null
+              ? currentAppLocalizations.vpnPermissionNotGranted
+              : '${currentAppLocalizations.disconnected}\n$reason',
         );
+        await tester.pump();
         expect(message, findsNothing);
-        await tester.runAsync(
-          () => observations.emit(failure: 'vpn_permission', failed: latest()),
-        );
+        await tester.runAsync(() => report(latest()));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
         expect(message, findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: const TestApp(child: SizedBox()),
-          ),
-        );
-        await tester.runAsync(
-          () => observations.emit(failure: 'vpn_permission', failed: latest()),
-        );
+        await showApp();
+        await tester.runAsync(() => report(latest()));
         await tester.pump();
         expect(message, findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());
-      },
-    );
+      });
+    }
 
     test(
       'a late failed preload cannot roll back a reconnect on the same run',
@@ -2378,6 +2389,35 @@ void main() {
       },
     );
 
+    test('TUN turned on again while a request is out waits on it, and only '
+        'its caller hears it throw', () async {
+      final first = Completer<AuthorizeCode>();
+      final scopedAction = _ScriptedGrantSetupAction([
+        () => first.future,
+        () async => AuthorizeCode.none,
+      ]);
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          setupActionProvider.overrideWith(() => scopedAction),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      scoped.read(setupActionProvider.notifier);
+
+      final earlier = scopedAction.requestAdmin(true);
+      scopedAction.disableTunThisRun('fault');
+      scopedAction.setTun(true);
+      final later = scopedAction.requestAdmin(true);
+      expect(scopedAction.authorizeCalls, 1);
+
+      first.completeError(StateError('dialog gone'));
+      await expectLater(earlier, throwsStateError);
+      expect(await later, isNull);
+      expect(scopedAction.authorizeCalls, 1);
+      expect(scoped.read(tunAuthorizationStateProvider), isA<TunUnasked>());
+    });
+
     test('does not ask again once the state left unasked', () async {
       container.read(tunAuthorizationStateProvider.notifier).value = TunGrant(
         null,
@@ -2437,6 +2477,49 @@ void main() {
       final restarted = ProviderContainer();
       addTearDown(restarted.dispose);
       expect(restarted.read(tunAuthorizationStateProvider), isA<TunUnasked>());
+    });
+
+    test('a switch turned on again after a failed authorization asks again, '
+        'shows each failure and reads off', () async {
+      loadAppLocalizations(const Locale('en'));
+      final printed = <String>[];
+      final previousPrint = debugPrint;
+      debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
+      addTearDown(() => debugPrint = previousPrint);
+      final mocks = coreMocks();
+      when(() => mocks.api.patchConfig(any())).thenAnswer((_) async => 1);
+      final scopedAction = TestSetupAction()
+        ..authorizeResult = AuthorizeCode.error;
+      final scoped = ProviderContainer(
+        overrides: [
+          profilesProvider.overrideWith(TestProfiles.new),
+          setupActionProvider.overrideWith(() => scopedAction),
+          coreHandlerProvider.overrideWithValue(mocks.controller),
+        ],
+      );
+      addTearDown(scoped.dispose);
+      scoped.read(setupActionProvider.notifier);
+      Iterable<String> banners() =>
+          printed.where((line) => line.contains('banner:'));
+
+      scopedAction.setTun(true);
+      await scopedAction.updateConfig();
+      expect(scoped.read(effectiveTunProvider), isFalse);
+      expect(banners(), hasLength(1));
+
+      scopedAction.setTun(true);
+      await scopedAction.updateConfig();
+      expect(scopedAction.authorizeCalls, 2);
+      expect(banners(), hasLength(2));
+      expect(scoped.read(effectiveTunProvider), isFalse);
+      expect(scoped.read(patchClashConfigProvider).tun.enable, isTrue);
+
+      expect(
+        verify(
+          () => mocks.api.patchConfig(captureAny()),
+        ).captured.cast<ConfigPatch>().map((patch) => patch.tun?.enable),
+        [false, false],
+      );
     });
   });
 
@@ -4095,8 +4178,8 @@ void main() {
       final mocks = coreMocks();
       when(() => _applied(mocks.api)).thenAnswer((_) async => const []);
       when(
-        () => mocks.api.validateConfig(any()),
-      ).thenAnswer((_) async => const []);
+        () => mocks.api.readConfig(any()),
+      ).thenAnswer((_) async => const ConfigReadOutput(config: {}));
       final scoped = ProviderContainer(
         overrides: [
           profilesProvider.overrideWith(() => TestProfiles([profile])),
@@ -4145,8 +4228,8 @@ void main() {
         final mocks = coreMocks();
         when(() => _applied(mocks.api)).thenAnswer((_) async => const []);
         when(
-          () => mocks.api.validateConfig(any()),
-        ).thenAnswer((_) async => const []);
+          () => mocks.api.readConfig(any()),
+        ).thenAnswer((_) async => const ConfigReadOutput(config: {}));
         when(() => mocks.api.clearEffect(any())).thenAnswer((_) async {});
         final scoped = ProviderContainer(
           overrides: [
@@ -7369,8 +7452,12 @@ rules:
 
       test('a grant that joins a running restart waits for its end and is '
           'taken back when it is superseded', () async {
+        final asked = Completer<void>();
         final setupAction = _ScriptedGrantSetupAction([
-          () async => AuthorizeCode.success,
+          () async {
+            asked.complete();
+            return AuthorizeCode.success;
+          },
         ]);
         final coreAction = _StubLifecycleCoreAction()
           ..outcome = CoreLifecycleOutcome.superseded;
@@ -7384,7 +7471,9 @@ rules:
         final applied = setupAction
             .applyProfile(force: true)
             .whenComplete(() => settled = true);
+        await asked.future;
         await pumpEventQueue();
+        expect(authorization(scoped), isA<TunGrant>());
         expect(settled, isFalse);
         restartGate.complete();
 

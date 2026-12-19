@@ -84,10 +84,12 @@ class CoreClient(
     fun callAsync(
         method: String,
         params: Any? = null,
-    ): CompletableFuture<JsonElement?> {
+    ): CompletableFuture<JsonElement?> = beginAsync(method, params).result
+
+    private fun beginAsync(method: String, params: Any?): Call {
         val call = begin(method, params)
         expire(call, method, asyncTimeoutMillis)
-        return call.result
+        return call
     }
 
     fun call(
@@ -155,12 +157,11 @@ class CoreClient(
         call.session?.let { notify(it, "\$/cancel", mapOf("id" to call.id)) }
     }
 
-    /** Calls for the effect alone; a failure is logged. */
-    fun send(
-        method: String,
-        params: Any? = null,
-    ) {
-        callAsync(method, params).whenComplete { _, error -> reportFailure(method, error) }
+    /** Only a frame the session never took is safe to retry. A lost answer can follow a completed call. */
+    fun send(method: String, params: Any? = null): Boolean {
+        val call = beginAsync(method, params)
+        call.result.whenComplete { _, error -> reportFailure(method, error) }
+        return call.session != null
     }
 
     /**
@@ -268,7 +269,10 @@ class CoreClient(
         live.pending[id] = Pending(future, onResult)
         onLost?.let { live.endings[id] = it }
         future.whenComplete { _, _ -> live.pending.remove(id) }
-        if (live.ended.get() || !transport.send(live.handle, frame)) lost(live)
+        if (live.ended.get() || !transport.send(live.handle, frame)) {
+            lost(live)
+            return Call(id, null, future)
+        }
         return Call(id, live, future)
     }
 
@@ -306,7 +310,15 @@ class CoreClient(
             val opening = Session()
             val opened =
                 try {
-                    transport.open { frame -> onFrame(opening, frame) }
+                    transport.open(
+                        object : FrameReceiver {
+                            override fun onFrame(frame: ByteArray) = this@CoreClient.onFrame(opening, frame)
+
+                            override fun onClosed() {
+                                if (!opening.ended.getAndSet(true)) lost(opening)
+                            }
+                        },
+                    )
                 } catch (error: Exception) {
                     throw CoreCallException("unavailable", "the core did not open a session: ${error.message}", error)
                 }
@@ -321,7 +333,9 @@ class CoreClient(
                     "client" to mapOf("name" to clientName, "version" to clientVersion),
                 )
             try {
-                check(transport.send(opened, envelope(id, "core.hello", greeting))) { "the core refused the session" }
+                check(!opening.ended.get() && transport.send(opened, envelope(id, "core.hello", greeting))) {
+                    "the core refused the session"
+                }
                 val greeted = hello.get(timeoutMillis, TimeUnit.MILLISECONDS) as? JsonObject
                 val limit = greeted?.getAsJsonObject("limits")?.get("maxMessage")
                 opening.maxMessage = checkNotNull(limit) { "the hello names no message limit" }.asLong

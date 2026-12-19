@@ -13,13 +13,36 @@ const _runningGlyphs = [
   'assets_source/images/icon/glyph.svg',
   'assets_source/images/icon/status_2.svg',
 ];
-const _runningGradients = {'fill': 'face', 'sheen': 'sheen', 'pearl': 'pearl'};
+const _runningGradients = {'fill': 'face'};
 const _serviceIcon = 'android/service/src/main/res/drawable/ic_service.xml';
+const _darkPlateColors = {
+  '#fffefd': '#34303a',
+  '#fdfcfc': '#26232c',
+  '#f7f7f9': '#1d1b23',
+  '#edf2ff': '#4a5684',
+  '#ffe9e6': '#7a4a4a',
+  'stop-opacity="0.329"': 'stop-opacity="0.2"',
+  'stop-opacity="0.214"': 'stop-opacity="0.13"',
+  'stop-opacity="0.251"': 'stop-opacity="0.15"',
+  'stop-opacity="0.163"': 'stop-opacity="0.1"',
+};
+const _darkArtLights = {
+  'fill="#ffb29a" transform="translate(0 19.72)" filter="url(#glow)" opacity="0.217"':
+      'fill="#ff6a5c" transform="translate(0 19.72)" filter="url(#glow)" opacity="0.28"',
+  'fill="#ff9789" transform="translate(0 4.28)" filter="url(#drop)" opacity="0.652"':
+      'fill="#120204" transform="translate(0 4.28)" filter="url(#drop)" opacity="0.7"',
+  'fill="#ffffff" mask="url(#innerlight)" opacity="0.447"':
+      'fill="#ffffff" mask="url(#innerlight)" opacity="0.15"',
+  'fill="#ffffff" mask="url(#toplight)" opacity="0"':
+      'fill="#ffc2ae" mask="url(#toplight)" opacity="0.28"',
+};
 
 // Phone and TV glyph heights use dp on a 108 dp canvas. The phone glyph must
 // fit inside the 66 dp safe circle. The Play Store height uses px on a 512 px canvas.
 const _bareGlyphHeightShare = 0.982;
 const _phoneGlyphDp = 45.69;
+const _safeRadiusDp = 33.0;
+const _glowFadeDp = 29.0;
 const _tvGlyphDp = 70.12;
 const _playGlyphPx = 336.0;
 
@@ -70,7 +93,7 @@ Future<void> main() async {
       stdout.writeln('Generated $path');
     }
 
-    await _writeMacIcon(icon, out);
+    await _writeMacIcon(source, icon, out);
     await out.png(
       'site/icon.png',
       icon.document(
@@ -82,6 +105,7 @@ Future<void> main() async {
     );
 
     _writePlate('$_res/drawable/ic_launcher_plate.xml', icon);
+    _writeSplashColor('$_res/values/ic_launcher_background.xml', icon);
     await out.webp(
       '$_res/drawable-xxxhdpi/ic_launcher_art.webp',
       icon.artDocument(_artPx),
@@ -160,7 +184,44 @@ Future<void> main() async {
   await status_icons.main();
 }
 
-Future<void> _writeMacIcon(_AppIcon icon, _Output out) async {
+/// The `#plate-fill` of [source] as it stands, over gradients in the dark colors.
+String darkPlateDocument(String source, int size) {
+  final icon = _AppIcon.parse(source);
+  final gradients = icon.plateGradients;
+  for (final light in _darkPlateColors.keys) {
+    if (!gradients.any((gradient) => gradient.contains(light))) {
+      throw StateError('#plate-fill no longer uses $light');
+    }
+  }
+  var defs = icon.defs;
+  for (final gradient in gradients) {
+    defs = defs.replaceFirst(
+      gradient,
+      _darkPlateColors.entries.fold(
+        gradient,
+        (text, color) => text.replaceAll(color.key, color.value),
+      ),
+    );
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" '
+      'xmlns:xlink="http://www.w3.org/1999/xlink" '
+      'width="$size" height="$size" viewBox="0 0 240 240">'
+      '<defs>$defs</defs><use xlink:href="#plate-fill"/></svg>';
+}
+
+/// The macOS `#art` layer of [source] with its shadow and lights in the dark colors.
+String darkArtDocument(String source, int size) {
+  final dark = _darkArtLights.entries.fold(source, (text, light) {
+    if (!text.contains(light.key)) {
+      throw StateError('#art no longer draws ${light.key}');
+    }
+    return text.replaceFirst(light.key, light.value);
+  });
+  final icon = _AppIcon.parse(dark);
+  return icon.document(size, size, icon.layer('art', size.toDouble()));
+}
+
+Future<void> _writeMacIcon(String source, _AppIcon icon, _Output out) async {
   Directory('$_macIcon/Assets').createSync(recursive: true);
   const layers = {'art': 'art', 'plate': 'plate-fill'};
   for (final MapEntry(key: name, value: id) in layers.entries) {
@@ -169,12 +230,24 @@ Future<void> _writeMacIcon(_AppIcon icon, _Output out) async {
       icon.document(1024, 1024, icon.layer(id, 1024)),
     );
   }
+  await out.png('$_macIcon/Assets/art_dark.png', darkArtDocument(source, 1024));
+  await out.png(
+    '$_macIcon/Assets/plate_dark.png',
+    darkPlateDocument(source, 1024),
+  );
   File('$_macIcon/icon.json').writeAsStringSync(
     '${const JsonEncoder.withIndent('  ').convert({
       'groups': [
         for (final name in layers.keys) {
             'layers': [
-              {'glass': false, 'image-name': '$name.png', 'name': name},
+              {
+                'glass': false,
+                'image-name-specializations': [
+                  {'value': '$name.png'},
+                  {'appearance': 'dark', 'value': '${name}_dark.png'},
+                ],
+                'name': name,
+              },
             ],
             'shadow': {'kind': 'none', 'opacity': 0},
             'specular': false,
@@ -239,6 +312,21 @@ void _writePlate(String path, _AppIcon icon) {
     '    android:viewportHeight="240">\n'
     '${icon.plateGradients.map(_platePath).join()}'
     '</vector>\n',
+  );
+  stdout.writeln('Generated $path');
+}
+
+void _writeSplashColor(String path, _AppIcon icon) {
+  final base = _gradient('basecolor').firstMatch(icon.defs)![0]!;
+  final stops = RegExp(r'<stop [^>]*>').allMatches(base).toList();
+  final color = RegExp(
+    'stop-color="#([0-9a-fA-F]{6})"',
+  ).firstMatch(stops[stops.length ~/ 2][0]!)![1]!.toUpperCase();
+  File(path).writeAsStringSync(
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    '<resources>\n'
+    '    <color name="ic_launcher_background">#$color</color>\n'
+    '</resources>\n',
   );
   stdout.writeln('Generated $path');
 }
@@ -521,13 +609,28 @@ final class _AppIcon {
       'width="$width" height="$height" viewBox="0 0 $width $height">'
       '<defs>${this.defs}$defs</defs>$body</svg>';
 
+  /// Launcher masks cut at the 66 dp safe circle, so the glow fades out
+  /// before it rather than ending in an edge.
   String artDocument(int size) {
     final center = glyphCenter;
+    final unitsPerDp = glyphHeight / _phoneGlyphDp;
+    final x = center.x - 120;
+    final y = center.y - 120;
     return '<svg xmlns="http://www.w3.org/2000/svg" '
         'xmlns:xlink="http://www.w3.org/1999/xlink" '
         'width="$size" height="$size" '
-        'viewBox="${center.x - 120} ${center.y - 120} 240 240">'
-        '<defs>$defs</defs><use xlink:href="#art"/></svg>';
+        'viewBox="$x $y 240 240">'
+        '<defs>$defs'
+        '<radialGradient id="safe" cx="${center.x}" cy="${center.y}" '
+        'r="${_safeRadiusDp * unitsPerDp}" gradientUnits="userSpaceOnUse">'
+        '<stop offset="${_glowFadeDp / _safeRadiusDp}" stop-color="#fff"/>'
+        '<stop offset="1" stop-color="#fff" stop-opacity="0"/>'
+        '</radialGradient>'
+        '<mask id="safe-circle" maskUnits="userSpaceOnUse" '
+        'x="$x" y="$y" width="240" height="240">'
+        '<rect x="$x" y="$y" width="240" height="240" fill="url(#safe)"/>'
+        '</mask></defs>'
+        '<use xlink:href="#art" mask="url(#safe-circle)"/></svg>';
   }
 
   String art(double height, double centerX, double centerY) =>

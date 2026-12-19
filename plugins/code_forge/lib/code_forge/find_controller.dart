@@ -58,8 +58,10 @@ class FindController extends ChangeNotifier {
   }
 
   void _onFindInputChanged() {
+    final query = findInputController.text;
+    if (query == _lastQuery) return;
     _emptyMatchReplacedAt = null;
-    find(findInputController.text);
+    find(query);
   }
 
   @override
@@ -264,8 +266,26 @@ class FindController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Opens the panel, or focuses its field again when it is already open.
-  void show({bool replace = false}) {
+  /// Opens the panel, or refocuses its field, searching for [query] if given.
+  void show({bool replace = false, String? query}) {
+    if (query != null) {
+      if (_isRegex) query = RegExp.escape(query);
+      if (query != _lastQuery) {
+        _emptyMatchReplacedAt = null;
+        if (_isActive) {
+          find(query, scrollToMatch: false);
+        } else {
+          _lastQuery = query;
+        }
+      }
+      findInputController.text = query;
+    }
+    if (query != null || !_isActive) {
+      findInputController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: findInputController.text.length,
+      );
+    }
     if (_isActive) findInputFocusNode.requestFocus();
     isActive = true;
     isReplaceMode = replace;
@@ -274,6 +294,7 @@ class FindController extends ChangeNotifier {
   void hide() {
     isReplaceMode = false;
     isActive = false;
+    _codeController.focusNode?.requestFocus();
   }
 
   void toggleReplaceMode() {

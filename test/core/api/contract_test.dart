@@ -8,11 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'schema_core.dart';
 
-/// Methods of the schema this app never calls: the Kotlin service owns the
-/// first three, the next four serve the views of a dashboard on the external
-/// controller, the app follows `proxy.watch` rather than ask for
-/// `proxy.groups`, and rule sets load from their source, so none is compiled.
+/// Kotlin owns TUN and memory pressure. External dashboards call the controller.
+/// Dart reads and applies configs, watches proxy groups and loads rule sets directly.
 const _notCalledByDart = {
+  'config.validate',
   'core.setPressure',
   'tun.start',
   'tun.stop',
@@ -24,6 +23,15 @@ const _notCalledByDart = {
   'proxy.groups',
   'ruleSet.compile',
 };
+
+const _retired = {'probe.routeStamps'};
+
+/// A Core older than outbound IP reuse never hands out a `route` to send back.
+final bool _takesReuse =
+    ((ApiSchema.load().resolve(const {r'$ref': r'#/$defs/OutboundIpParams'})
+                as Json)['properties']!
+            as Json)
+        .containsKey('reuse');
 
 typedef _Call = Future<Object?> Function(CoreApi api);
 
@@ -102,7 +110,6 @@ final Map<String, _Call> _calls = {
     ),
   ),
   'config.general': (api) => api.general(),
-  'config.validate': (api) => api.validateConfig('/p.yaml'),
   'config.decrypt': (api) => api.decryptConfig('/p.yaml', 'key'),
   'config.read': (api) => api.readConfig('/p.yaml'),
   'profile.inspect': (api) => api.inspectProfile('/p.yaml'),
@@ -163,6 +170,7 @@ final Map<String, _Call> _calls = {
   'probe.outboundIp': (api) => api.outboundIp(
     'p',
     ['http://u'],
+    reuse: _takesReuse ? 'r' : null,
     timeout: 3000,
     guard: const Duration(seconds: 5),
   ),
@@ -223,7 +231,7 @@ void main() {
   test('every method of the schema is called by Dart or named as not', () {
     final names = schema.methods.map((method) => method['name']).toSet();
     expect(
-      names.difference({..._calls.keys, ..._notCalledByDart}),
+      names.difference({..._calls.keys, ..._notCalledByDart, ..._retired}),
       isEmpty,
       reason: 'a method the schema gained that Dart neither calls nor lists',
     );
@@ -246,6 +254,11 @@ void main() {
             adjust: coreFills(schema),
             check: (_, core) {
               expect(core.problems, isEmpty);
+              if (name == 'probe.outboundIp') {
+                final params = core.params[name]! as Json;
+                expect(params['reuse'], _takesReuse ? 'r' : null);
+                expect(params.containsKey('reuse'), _takesReuse);
+              }
               expect(
                 core.called,
                 contains(name),

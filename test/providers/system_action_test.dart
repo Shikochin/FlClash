@@ -4,11 +4,13 @@ import 'dart:ui' show Brightness, Color;
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/common/network.dart';
 import 'package:fl_clash/common/preferences.dart';
+import 'package:fl_clash/models/app.dart';
 import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/actions/system_exit.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
@@ -129,7 +131,9 @@ void main() {
     expect(calls, ['cleanup', 'window', 'core', 'exit']);
   });
 
-  test('watchdog and normal completion share one application exit', () async {
+  testWidgets('watchdog and normal completion share one application exit', (
+    tester,
+  ) async {
     final closeCoreCompleter = Completer<void>();
     var exitCount = 0;
     final coordinator = SystemExitCoordinator(
@@ -142,10 +146,15 @@ void main() {
     );
 
     final operation = coordinator.exit(cleanup: () async {});
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tester.pump();
+
+    expect(exitCount, 0);
+
+    await tester.pump(const Duration(milliseconds: 1));
 
     expect(exitCount, 1);
     closeCoreCompleter.complete();
+    await tester.pump();
     await operation;
     expect(exitCount, 1);
   });
@@ -315,27 +324,31 @@ void main() {
       expect(action.calls, ['restore', 'cleanup', 'window', 'core', 'exit']);
     });
 
-    test(
-      'the watchdog exits the application when Core shutdown hangs',
-      () async {
-        action.watchdog = const Duration(milliseconds: 1);
-        action.closeCoreGate = Completer<void>();
+    testWidgets('the watchdog exits the application when Core shutdown hangs', (
+      tester,
+    ) async {
+      action.watchdog = const Duration(milliseconds: 1);
+      action.closeCoreGate = Completer<void>();
 
-        final operation = notifier().handleExit();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+      final operation = notifier().handleExit();
+      await tester.pump();
 
-        expect(action.calls, ['restore', 'cleanup', 'window', 'core', 'exit']);
+      expect(action.calls, ['restore', 'cleanup', 'window', 'core']);
 
-        action.closeCoreGate!.complete();
-        await operation;
+      await tester.pump(const Duration(milliseconds: 1));
 
-        expect(
-          action.calls.where((call) => call == 'exit').length,
-          1,
-          reason: 'the watchdog and normal completion share one exit',
-        );
-      },
-    );
+      expect(action.calls, ['restore', 'cleanup', 'window', 'core', 'exit']);
+
+      action.closeCoreGate!.complete();
+      await tester.pump();
+      await operation;
+
+      expect(
+        action.calls.where((call) => call == 'exit').length,
+        1,
+        reason: 'the watchdog and normal completion share one exit',
+      );
+    });
 
     test('a cleanup failure still closes the window, Core and app', () async {
       action.cleanupError = StateError('cleanup failed');
@@ -436,6 +449,21 @@ void main() {
       container.read(systemActionProvider.notifier).updateTun();
 
       expect(container.read(patchClashConfigProvider).tun.enable, !before);
+    });
+
+    test('updateTun turns on a TUN this run disabled instead of saving it '
+        'off', () {
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith.tun(enable: true));
+      container.read(tunAuthorizationStateProvider.notifier).value =
+          const TunDisabled();
+
+      container.read(systemActionProvider.notifier).updateTun();
+
+      expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+      expect(container.read(tunAuthorizationStateProvider), isA<TunUnasked>());
+      expect(container.read(effectiveTunProvider), isTrue);
     });
 
     test('updateSystemProxy flips the system proxy flag', () {

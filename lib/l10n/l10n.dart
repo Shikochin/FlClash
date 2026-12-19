@@ -7308,6 +7308,12 @@ abstract class AppLocalizations {
   /// **'used'**
   String get usedShort;
 
+  /// No description provided for @proxyGroupsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups'**
+  String get proxyGroupsShort;
+
   /// No description provided for @profileUpdatedAt.
   ///
   /// In en, this message translates to:
@@ -8651,6 +8657,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The update could not be installed. You can download it from the release page instead.'**
   String get updateInstallFailed;
+
+  /// No description provided for @updateInstallPermissionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Permission needed'**
+  String get updateInstallPermissionRequired;
+
+  /// No description provided for @updateInstallPermissionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'FlClash is not allowed to install apps yet, so Android would block this update. Turn on \"Install unknown apps\" for FlClash in system settings, then come back and install the update.'**
+  String get updateInstallPermissionDesc;
 
   /// No description provided for @updateNotVerified.
   ///

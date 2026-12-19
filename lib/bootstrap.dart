@@ -43,7 +43,6 @@ class Bootstrap {
     windowPort = window;
     trayPort = appTray;
     navigationPort = navigation;
-    logPort = globalState.addLog;
     final dynamicColor = await _initDynamicColor();
     return _initData(version, dynamicColor);
   }
@@ -182,6 +181,7 @@ class Bootstrap {
         _container.read(patchClashConfigProvider).mixedPort,
       );
     }
+    logPort = globalState.addLog;
     await _container.read(coreActionProvider.notifier).startCore();
     try {
       if (!_bootDecision.isDegraded) {

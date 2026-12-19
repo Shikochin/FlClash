@@ -159,13 +159,14 @@ dart run tool/generate_status_icons.dart  # tray icons only, after editing statu
 
 `app.svg` is the app icon: `#base` is the plate, an Apple continuous-corner square whose 234 units map to the
 824 px plate of the macOS template; `#plate-fill` is its color over the whole square; `#art` is the glyph with its
-shadows, scaled by the `#mask` factor so it stands 596/824 of the plate; `#body` is the glyph's own colors, the part
-of `#art` that needs no plate under it. `generate_app_icons.dart` renders every app icon from those layers.
+shadows, scaled by the `#mask` factor so it stands 596/824 of the plate; `#body` is the glyph's own colors, `#face`
+across the glyph and each shape's own light-to-dark gradient (`#relief1`–`#relief3`), the part of `#art` that needs
+no plate under it. `generate_app_icons.dart` renders every app icon from those layers.
 
 | Output | Layout |
 | --- | --- |
 | `assets/images/icon.png`, `assets/images/icon.ico`, `windows/runner/resources/app_icon.ico` | `#body` alone on a clear canvas, 98.2% of its height: Windows and Linux icons carry no plate |
-| macOS `Runner/AppIcon.icon` | `#plate-fill` and `#art` as two full-bleed layers with glass, specular and shadow off |
+| macOS `Runner/AppIcon.icon` | `#plate-fill` and `#art` as two full-bleed layers with glass, specular and shadow off; the dark icon style swaps the plate for `#plate-fill` recolored and dimmed by `_darkPlateColors` and the art for `#art` with the shadow and lights of `_darkArtLights` |
 | `site/icon.png`, the site's apple-touch icon | the same two layers flattened at 180 px: iOS rounds the corners and fills nothing in, so the image is opaque and square |
 | Android adaptive layers | `ic_launcher_plate` full bleed as a vector drawable of the `#plate-fill` gradients, `ic_launcher_art` inset to center a 45.69 dp tall glyph inside the 66 dp safe circle on a 108 dp canvas |
 | Android monochrome layer | the glyph paths at the same 45.69 dp height |
@@ -177,13 +178,15 @@ of `#art` that needs no plate under it. `generate_app_icons.dart` renders every 
 macOS shapes, lights and shadows the plate itself, differently on each release, so `AppIcon.icon` carries no frame
 either; `actool` renders the bitmaps for systems before macOS 26 from the same layers, which needs Xcode 26 or later.
 Launchers on Android 8 and later shape and shadow the adaptive layers themselves, so the layers carry no frame.
-The splash screen draws `ic_launcher_foreground` on `ic_launcher_background`, the plate's middle color.
+The splash screen draws `ic_launcher_foreground` on `ic_launcher_background`, the middle stop of `#basecolor`, which
+the script writes to `values/ic_launcher_background.xml`.
 
-The running state uses the app icon's colors: the script copies the three gradients of `#body` in `app.svg` (`#face`
-as `fill`, `#sheen` and `#pearl`), with their geometry mapped from the scaled glyph back to the lattice, into
-`status_2.svg` and `glyph.svg`, so the running tray icon matches the Windows and Linux app icon beside it; the Android
-`ic_service.xml` takes `#face` alone. Edit the running gradients in `app.svg` only. `status_1` (stopped) and
-`status_3` (TUN) keep their own hand-set colors and the same two lights, tinted to their hue.
+The running state uses the app icon's colors: the script copies `#face` from `app.svg` as `fill`, with its geometry
+mapped from the scaled glyph back to the lattice, into `status_2.svg` and `glyph.svg`, so the running tray icon
+matches the Windows and Linux app icon beside it; the Android `ic_service.xml` takes `#face` too. Edit the running
+gradient in `app.svg` only. Every tray icon carries the same two hand-set lights, `#sheen` and `#pearl`, tinted to its
+hue; `status_1` (stopped) and `status_3` (TUN) keep their own hand-set fills, and TUN is violet so it never reads as
+the running coral.
 
 `generate_status_icons.dart` writes the tray PNGs with Flutter `2.0x/`–`4.0x/` resolution variants to
 `assets/images/tray/unix/` and multi-size tray `.ico` files to `assets/images/tray/windows/`. `status_1`–`status_3` are the logo glyph alone and tell stopped, running and TUN
@@ -299,10 +302,11 @@ export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 ./gradlew :app:compileDebugKotlin
 ```
 
-Run the JVM unit tests of `:common`, `:service`, `:app` and `:core` as the CI `android` job does. No test loads the
-Core or the Flutter build, but `:core` builds the Concord library, so `cargo`, the pinned toolchain and the NDK are
-needed and one ABI is built. `android/gradlew` and `android/local.properties` are ignored by git; CI copies the
-wrapper from Flutter's cache and writes the SDK paths, and a checkout without them needs the same:
+Run the JVM unit tests as the CI `android` job does. The `:observer` module replays network callbacks in a separate
+JVM for each Android API level it covers. No test loads the Core or the Flutter build. The `:core` module builds
+the Concord library for one ABI and needs `cargo`, the pinned toolchain and the NDK. Git ignores `android/gradlew`
+and `android/local.properties`. CI copies the wrapper from Flutter's cache and writes the SDK paths. A checkout
+without them needs the same setup.
 
 ```bash
 cd android
@@ -310,7 +314,7 @@ flutter_root="$(flutter --version --machine | jq -r .flutterRoot)"
 test -f gradlew || { cp -R "$flutter_root/bin/cache/artifacts/gradle_wrapper/." . && chmod +x gradlew; }
 test -f local.properties ||
   printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$flutter_root" "${ANDROID_HOME:?the Android SDK}" > local.properties
-./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest :core:testDebugUnitTest \
+./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest :core:testDebugUnitTest :observer:testDebugUnitTest \
   -Ptarget-platform=android-arm64 -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug
 ```
 

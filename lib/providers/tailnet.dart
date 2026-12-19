@@ -28,7 +28,7 @@ bool tailnetEnabled(Ref ref) {
 /// The outbounds the Core adds for the joined networks.
 @riverpod
 List<String> meshOutbounds(Ref ref) {
-  return [if (ref.watch(tailnetEnabledProvider)) tailscaleOutbound];
+  return meshOutboundsOf(ref.watch(tailnetEnabledProvider));
 }
 
 @riverpod
@@ -167,7 +167,9 @@ class TailnetExit extends _$TailnetExit {
 
   Future<void> select(MeshPeer? peer) async {
     if (state != null) return;
-    state = peer?.name ?? '';
+    state = peer == null
+        ? ''
+        : ref.read(tailnetStatusProvider).current?.nameOf(peer) ?? peer.name;
     try {
       final applied = await ref
           .read(setupActionProvider.notifier)

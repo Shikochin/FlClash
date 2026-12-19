@@ -33,8 +33,8 @@ default left is `tapTargetSize`, which sets a tap target's extent and nothing dr
 ### Corner Radius
 
 Rounded corners are superellipses (continuous corners) everywhere, never circular arcs; when a component offers
-both, pick the superellipse. `test/lint/superellipse_corners_test.dart` fails on the circular APIs below in `lib/`. Use
-the superellipse API at each layer:
+both, pick the superellipse. `test/lint/superellipse_corners_test.dart` fails on the circular APIs below in `lib/` and
+`prism_ui`. Use the superellipse API at each layer:
 
 - Shapes: `RoundedSuperellipseBorder` instead of `RoundedRectangleBorder`.
 - Clips: `ClipRSuperellipse` instead of `ClipRRect`.
@@ -108,8 +108,8 @@ Flutter lengths are logical pixels, the unit Android calls dp. Comments, test na
 as in `48 dp`, never px: a reader takes px for physical pixels and misjudges the size by the device pixel ratio. Write
 "physical pixel" in full where the code really works in them, as the hairline snapping in
 `prism_ui/lib/list_row_separator.dart` and the Win32 frame metrics in `plugins/rust_api/rust/src/window/windows` do; raster image sizes in
-`tool/` and CSS under `site/` keep px. `test/lint/length_unit_test.dart` fails on a number followed by px in `lib/`
-and `test/`.
+`tool/` and CSS under `site/` keep px. `test/lint/length_unit_test.dart` fails on a number followed by px in `lib/`,
+`prism_ui` and `test/`.
 
 CI gates formatting: `dart format --output=none --set-exit-if-changed lib test
 tool plugins` runs before `flutter analyze`.
@@ -310,11 +310,9 @@ which is a subscription.
   every other lookup through it fails at once. The Core tests delays and updates providers with no
   service running, so the observer lives for the process from the first `init` or native `quickSetup` and never sends
   an empty list on a service stop.
-- The delayed DNS re-check `NetworkObserver.onLosing` posts is deliberately left un-deduplicated. The runnable
-  re-reads `networkInfos` and does nothing when `onLost` already dropped the network, and `updateDns` calls into the
-  Core only when the resolved list or the preferred network changed, so a network that reports `onLosing` repeatedly
-  costs two comparisons per event. Holding the pending `Runnable` to `removeCallbacks` it changes no behaviour and adds
-  state that has to stay in sync with the map.
+- The service follows Android's default physical network even under its own VPN. Only a change of that network
+  after the callback burst closes connections. A losing hint, another candidate or a DNS change alone leaves them
+  open. Retry the latest update only if the transport did not take it; a lost reply can follow a completed reset.
 
 ## UI Frame Budget
 

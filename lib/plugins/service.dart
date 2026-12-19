@@ -26,7 +26,8 @@ final class ServiceObservation {
       paused = data['paused'] as bool,
       settled = data['settled'] as bool,
       owner = data['owner'] as int?,
-      failure = ServiceStartFailure.fromCode(data['failure']),
+      failure = ServiceFailure.fromCode(data['failure']),
+      failureMessage = data['failureMessage'] as String?,
       failedControl = data['failedControl'] as int?,
       failedOperation = data['failedOperation'] as int?,
       run = data['run'] == null
@@ -48,7 +49,8 @@ final class ServiceObservation {
   final int seq, seen, intent;
   final bool wanted, paused, settled;
   final int? owner, failedOperation, failedControl;
-  final ServiceStartFailure? failure;
+  final ServiceFailure? failure;
+  final String? failureMessage;
   final ServiceRunId? run;
   final ServiceRun? actual;
 }

@@ -89,13 +89,10 @@ final class RpcCoreApi implements CoreApi {
   Future<void> debugCrash() => _command('debug.crash');
 
   @override
-  Future<EngineStatus> engineStatus() async {
-    await client.ready();
-    return client.snapshot(
-      'engine.state',
-      decode: (r) => EngineStatus.fromJson(_object(r)),
-    );
-  }
+  Future<EngineStatus> engineStatus() => client.snapshot(
+    'engine.state',
+    decode: (r) => EngineStatus.fromJson(_object(r)),
+  );
 
   @override
   Stream<EngineStatus> watchEngineStatus() {
@@ -189,13 +186,6 @@ final class RpcCoreApi implements CoreApi {
   @override
   Future<GeneralStateDto> general() =>
       _call('config.general', (r) => GeneralStateDto.fromJson(_object(r)));
-
-  @override
-  Future<List<IssueInfo>> validateConfig(String profilePath) => _call(
-    'config.validate',
-    (r) => issuesOf(_object(r)),
-    params: {'profile': _profile(profilePath)},
-  );
 
   @override
   Future<TextOutput> decryptConfig(
@@ -533,12 +523,13 @@ final class RpcCoreApi implements CoreApi {
   Future<OutboundIp> outboundIp(
     String proxy,
     List<String> urls, {
+    String? reuse,
     required int timeout,
     Duration? guard,
   }) => _call(
     'probe.outboundIp',
     (r) => OutboundIp.fromJson(_object(r)),
-    params: {'proxy': proxy, 'urls': urls, 'timeout': timeout},
+    params: {'proxy': proxy, 'urls': urls, 'timeout': timeout, 'reuse': ?reuse},
     timeout: guard,
   );
 

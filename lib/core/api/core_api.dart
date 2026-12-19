@@ -239,8 +239,6 @@ abstract interface class CoreApi {
 
   Future<GeneralStateDto> general();
 
-  Future<List<IssueInfo>> validateConfig(String profilePath);
-
   Future<TextOutput> decryptConfig(
     String profilePath,
     String key, {
@@ -360,6 +358,7 @@ abstract interface class CoreApi {
   Future<OutboundIp> outboundIp(
     String proxy,
     List<String> urls, {
+    String? reuse,
     required int timeout,
     Duration? guard,
   });

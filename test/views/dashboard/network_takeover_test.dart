@@ -130,6 +130,26 @@ void main() {
     });
   }
 
+  testWidgets('a TUN this run disabled reads off, and turning it on asks '
+      'again', (tester) async {
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith.tun(enable: true));
+    container.read(tunAuthorizationStateProvider.notifier).value =
+        const TunDisabled();
+    await pumpCard(tester, const NetworkTakeoverCard());
+    final tun = switchOf(_rowCases[1]);
+
+    expect(tester.widget<DashboardSwitch>(tun).value, isFalse);
+
+    await tester.tap(tun);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<DashboardSwitch>(tun).value, isTrue);
+    expect(container.read(tunAuthorizationStateProvider), isA<TunUnasked>());
+    expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
+  });
+
   testWidgets('on glass a held switch turns its thumb into a lens', (
     tester,
   ) async {

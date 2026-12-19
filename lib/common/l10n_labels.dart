@@ -208,14 +208,14 @@ extension TrafficTakeoverModeL10n on TrafficTakeoverMode {
   };
 }
 
-extension ServiceStartFailureL10n on ServiceStartFailure {
+extension ServiceFailureL10n on ServiceFailure {
   String get label {
     final appLocalizations = currentAppLocalizations;
     return switch (this) {
-      ServiceStartFailure.vpnPermission =>
-        appLocalizations.vpnPermissionNotGranted,
-      ServiceStartFailure.rootProxy => appLocalizations.rootProxyStartFailed,
-      ServiceStartFailure.service => appLocalizations.vpnServiceStartFailed,
+      ServiceFailure.vpnPermission => appLocalizations.vpnPermissionNotGranted,
+      ServiceFailure.rootProxy => appLocalizations.rootProxyStartFailed,
+      ServiceFailure.service => appLocalizations.vpnServiceStartFailed,
+      ServiceFailure.tun => appLocalizations.disconnected,
     };
   }
 }

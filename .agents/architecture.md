@@ -272,9 +272,13 @@ callers must not try to reuse a closed platform implementation.
   that connection only (`generation`, which the native outbox checks as it queues the frame; a replaced one fails
   `session_superseded` unsent). On desktop, with no session committed, nothing is written:
   the config waits for a restart in progress, or fails when there is none. Once disabled,
-  `requestAdmin` passes without asking again, and the failure banner shows once, when it flips. Turning TUN off and on
-  again does not clear it; a restart of the app retries. The copy says TUN is not used this run, never that the
-  switch was turned off.
+  `requestAdmin` passes without asking again, and the failure banner shows when it flips. Only one request is out at a
+  time: TUN turned on again while one is out, even after a fault disabled it, waits on that request, whose answer or
+  exception is settled once, by its own caller. The dashboard, settings and tray switches show
+  `effectiveTunProvider`, the saved setting unless this run disabled it, the tray and the hotkey toggle from it, and
+  all of them write through `SetupAction.setTun`: turning on a TUN this run disabled clears that and asks again, so
+  each attempt that fails shows its banner and the switch reads off again. A restart of the app retries too. The copy
+  says TUN is not used this run, never that the switch was turned off.
 - `SetupAction.restartCore()`, which `CoreAction.restartCore()` forwards to, coalesces overlapping callers behind one
   worker and one `CoreRestart`; every caller waits for its final result. `CoreAction` takes part only to replace the
   Core (`_relaunch`) and to show a restart that threw as stopped (`_markStopped`). What is pending is one step:
@@ -294,8 +298,11 @@ callers must not try to reuse a closed platform implementation.
   `initStatus` waits for that. A restart applies the run under way or begins its own, which it ends before it
   reports.
 - When the TUN is on and the Helper grants it (authorized this run, or its service registered: the unit file on
-  Linux, the service key on Windows unless it is disabled or marked for deletion), a launch waits for the Helper within
-  `waitForHelperService`'s deadline, which also bounds each probe's read of the Core manifest. The
+  Linux, the service key on Windows unless it is disabled, marked for deletion, or not the command line `install`
+  writes: the Program Files copy with `--owner-sid`, which an older Helper registered from the app folder lacks; an
+  ImagePath or Program Files it cannot read keeps the key counted), a
+  launch waits for the Helper within `waitForHelperService`'s deadline, which also bounds each probe's read of the
+  Core manifest. The
   launch asks `SetupAction.helperDemand` once and its session keeps the answer: the grant, or the installed Helper. A
   session that needed the Helper and runs direct fails the TUN authorization the usual way and runs on without it,
   unless what it needed the Helper for has changed since.
@@ -408,6 +415,11 @@ Android publishes the service state to Flutter on the service observation EventC
   `runtime`, settles the request it satisfied and publishes before it returns; releasing what the run held waits for
   the transition in flight. The tile collects the state on
   `Dispatchers.Main`, never inline, so its `updateTile` call runs after the lock is left.
+- While a VPN run is published, `ServiceState` watches `engine.state` through the service's Core session. The
+  snapshot covers a TUN stack that failed before subscription. A lost session reopens the watch. Only a TUN
+  fault for the still-held run takes the revoke path, which withdraws the run and lets the normal stop release
+  the service and its notification. Flutter displays the reason from the matching service observation. A raw
+  engine event has no Android run ID and cannot decide which service to stop.
 - Both services keep their run in `ManagedRuns`. `end()` (a stop, a revoke, `onDestroy`) ends the run at once,
   without waiting for a start in flight, and then releases only what that run took: its modules and the tunnel the
   Core holds. A tunnel opened for a run ended or no longer wanted meanwhile is discarded, never handed to the Core.
@@ -670,7 +682,9 @@ force or is being asked again. The mechanism has three parts.
   come in bursts: a network switch reports more than once, and a launch applies the config and starts the
   listeners back to back. A new route version may have moved any exit, so every watched answer made under an
   earlier one shows as checking and is asked again, and an answer that lands under another version than the state
-  is not shown but asked again. These asks wait out the same `probeMoveSettleDuration`, a fixed window the first
+  is not shown but asked again. An outbound IP asked for that reason alone sends back the `route` its accepted answer
+  came with, held on that entry, and the Core decides whether the answer still stands (`reused`); the app never infers
+  it from groups or chains, and only a full measurement fills another target's entry. These asks wait out the same `probeMoveSettleDuration`, a fixed window the first
   change opens and later ones join, so a burst of moves is asked once at the version it ends on. An ask
   that is not the user's or a reset's waits out `probeThrottleDuration` since the target's last probe, so a config
   load whose providers, rule sets and url-test picks land over a few seconds costs a target one probe per
@@ -2202,7 +2216,8 @@ gone, and ending one cancels every subscription it started. Two clients hold one
   undefined behavior, and the VPN service outlives the engine.
 - The service's own, `CoreClient` in `:core` over `NativeCore`, opened on first use. The VPN service, `NetworkObserver`,
   the notification (a `traffic.watch`) and the memory callbacks reach the Core through `Core.kt`'s typed calls on it, so none
-  needs a Flutter engine. Its callbacks run on the Core's threads and must not block.
+  needs a Flutter engine. Its callbacks run on the Core's threads and must not block. When the Core releases the receiver,
+  JNI notifies that session so pending calls fail and watches can reopen even if no further frame is sent.
 
 `PlatformHost` (`protect`, `resolveUid`, `resolvePackage`) is no session: it is registered through JNI beside `tun.start`,
 whose `inherited` source names the descriptor `concord_adopt_fd` took over. `Core.startTun` registers the host before the call
@@ -2600,6 +2615,11 @@ The helper owns its Windows Service Control Manager lifecycle through two elevat
   the app was unpacked to is the user's to choose and other accounts may write it, so the SYSTEM service and the Core
   it starts never run from there; `verify_install_dir` checks the copy, which Program Files passes by inheritance,
   and nothing writes a custom ACL. A service started without an owner exits instead of serving anyone.
+- `install` also replaces the inbound Windows Firewall rule named after the service with one for the copied Core, and
+  `uninstall` deletes it: a Core in session 0 gets no firewall prompt, so LAN clients could not reach its listeners
+  otherwise. Both deletions match name, direction and the copied Core's path, so another program's rule of that name
+  stays. The Helper is the only owner of that rule; a failure is printed and does not fail the command. The rule
+  does not follow allow-LAN, which the Core's listen address already enforces.
 - `FlClashHelperService.exe uninstall` stops the service, waits for shutdown, removes its registration and the copy
   under Program Files, and is also used by the Windows package installer and uninstaller. An update therefore
   unregisters the service and deletes the copy, and the next TUN authorization installs a fresh one; a portable copy
