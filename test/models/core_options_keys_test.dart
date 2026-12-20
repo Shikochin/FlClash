@@ -29,14 +29,14 @@ void main() {
       ).toJson();
 
       await RpcCoreApi(client).applyConfig(
-        overlay: const {},
         selection: const {'g': 'p'},
         options: coreOptionsArgOf(options),
         host: host,
       );
 
-      final written =
+      final params =
           channel.lastCall('config.apply')['params']! as Map<String, Object?>;
+      final written = (params['source']! as Map)['working']! as Map;
       final writtenOptions = (written['options']! as Map).keys.toSet();
       final sent =
           jsonDecode(

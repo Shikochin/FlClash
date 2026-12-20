@@ -2,6 +2,7 @@ package com.follow.clash.core
 
 import android.util.Log
 import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -166,4 +167,10 @@ internal fun CoreClient.quickSetup(
     callAsync("core.init", init)
         .thenCompose { callAsync("mitm.certificate").exceptionally { null } }
         .thenApplyAsync { answer -> withTrustedCa(setup, answer, trustsCa) }
-        .thenCompose { params -> callAsync("config.apply", params) }
+        .thenCompose { params ->
+            val legacy = params.deepCopy().asJsonObject
+            val platform = legacy.remove("host") as? JsonObject ?: JsonObject()
+            legacy.getAsJsonObject("options")?.remove("mitmTrustedCa")?.let { platform.add("mitmTrustedCa", it) }
+            val replay = mapOf("platform" to platform, "legacy" to legacy)
+            callAsync("config.apply", mapOf("source" to mapOf("replay" to replay)))
+        }

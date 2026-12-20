@@ -11,6 +11,8 @@ import 'schema_core.dart';
 /// Kotlin owns TUN and memory pressure. External dashboards call the controller.
 /// Dart reads and applies configs, watches proxy groups and loads rule sets directly.
 const _notCalledByDart = {
+  'config.compose',
+  'profile.preview',
   'config.validate',
   'core.setPressure',
   'tun.start',

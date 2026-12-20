@@ -161,17 +161,25 @@ final class RpcCoreApi implements CoreApi {
     JsonMap? host,
     int? generation,
   }) {
+    final setup = {
+      'selection': selection,
+      'options': options.toJson(),
+      'host': ?host,
+    };
+    final source = switch ((profilePath, overlay)) {
+      (null, _) => {'working': setup},
+      (final path?, null) => {
+        'whole': {'path': path, ...setup},
+      },
+      (final path?, final patch?) => {
+        'overlay': {'path': path, 'overlay': patch, ...setup},
+      },
+    };
     return _call(
       'config.apply',
       (r) => warningsOf(_object(r)),
       generation: generation,
-      params: {
-        if (profilePath != null) 'profile': _profile(profilePath),
-        'overlay': ?overlay,
-        'selection': selection,
-        'options': options.toJson(),
-        'host': ?host,
-      },
+      params: {'source': source},
     );
   }
 
