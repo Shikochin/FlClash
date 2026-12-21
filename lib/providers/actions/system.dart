@@ -149,7 +149,7 @@ class SystemAction extends _$SystemAction {
   void updateTun() {
     ref
         .read(setupActionProvider.notifier)
-        .setTun(!ref.read(effectiveTunProvider));
+        .setTun(!ref.read(patchClashConfigProvider).tun.enable);
   }
 
   void updateSystemProxy() {

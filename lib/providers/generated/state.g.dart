@@ -419,51 +419,6 @@ final class OverlayTopOffsetProvider
 
 String _$overlayTopOffsetHash() => r'65469afec2a8ea45bddf916c8e61c7d6cbfc3c85';
 
-/// What every TUN switch shows: the saved setting, unless this run disabled it.
-
-@ProviderFor(effectiveTun)
-final effectiveTunProvider = EffectiveTunProvider._();
-
-/// What every TUN switch shows: the saved setting, unless this run disabled it.
-
-final class EffectiveTunProvider extends $FunctionalProvider<bool, bool, bool>
-    with $Provider<bool> {
-  /// What every TUN switch shows: the saved setting, unless this run disabled it.
-  EffectiveTunProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'effectiveTunProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$effectiveTunHash();
-
-  @$internal
-  @override
-  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  bool create(Ref ref) {
-    return effectiveTun(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(bool value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<bool>(value),
-    );
-  }
-}
-
-String _$effectiveTunHash() => r'04d1cfa04790f67a4f757e6b151c679d5edf6ee3';
-
 @ProviderFor(updateParams)
 final updateParamsProvider = UpdateParamsProvider._();
 
@@ -503,7 +458,7 @@ final class UpdateParamsProvider
   }
 }
 
-String _$updateParamsHash() => r'a56973e2dac05deba63d962edd5fa1731382cab2';
+String _$updateParamsHash() => r'179001c2ee274b8c3daad51bd4664213705f5e98';
 
 @ProviderFor(coreOptions)
 final coreOptionsProvider = CoreOptionsProvider._();
@@ -667,7 +622,7 @@ final class TrayStateProvider
   }
 }
 
-String _$trayStateHash() => r'f4b689848317a7e70f71d0f2f852b0293a74cb6d';
+String _$trayStateHash() => r'df00612cdb614968d81d027b39cef66f4b2817dc';
 
 @ProviderFor(trayDelays)
 final trayDelaysProvider = TrayDelaysProvider._();
@@ -828,47 +783,6 @@ final class GetHotKeyActionFamily extends $Family
   String toString() => r'getHotKeyActionProvider';
 }
 
-@ProviderFor(setupParams)
-final setupParamsProvider = SetupParamsProvider._();
-
-final class SetupParamsProvider
-    extends $FunctionalProvider<SetupParams, SetupParams, SetupParams>
-    with $Provider<SetupParams> {
-  SetupParamsProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'setupParamsProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$setupParamsHash();
-
-  @$internal
-  @override
-  $ProviderElement<SetupParams> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  SetupParams create(Ref ref) {
-    return setupParams(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(SetupParams value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<SetupParams>(value),
-    );
-  }
-}
-
-String _$setupParamsHash() => r'1569653194dea8fd59e6fcc4116e6c568d7f52b2';
-
 @ProviderFor(sharedState)
 final sharedStateProvider = SharedStateProvider._();
 
@@ -908,7 +822,7 @@ final class SharedStateProvider
   }
 }
 
-String _$sharedStateHash() => r'c28eb031219dab04df227022bccf1c20b909faa8';
+String _$sharedStateHash() => r'3df469c0138872c7670eaefea181d67a154ae051';
 
 @ProviderFor(vpnRouteAddress)
 final vpnRouteAddressProvider = VpnRouteAddressProvider._();
@@ -947,7 +861,7 @@ final class VpnRouteAddressProvider
   }
 }
 
-String _$vpnRouteAddressHash() => r'2994a2c0890fa22e06c30af4703e052b3c056c90';
+String _$vpnRouteAddressHash() => r'7df6ed4cb8206e3f69d62905988a88bf7933e3e5';
 
 @ProviderFor(vpnOptions)
 final vpnOptionsProvider = VpnOptionsProvider._();
@@ -985,7 +899,7 @@ final class VpnOptionsProvider
   }
 }
 
-String _$vpnOptionsHash() => r'68ef7640e5dec119250d95713aba18505534047f';
+String _$vpnOptionsHash() => r'8ca95ad5b8bdf0d96d34444815a8d167bb0331b0';
 
 @ProviderFor(AccessControlState)
 final accessControlStateProvider = AccessControlStateProvider._();
@@ -3631,6 +3545,95 @@ final class ProfileFamily extends $Family
   String toString() => r'profileProvider';
 }
 
+/// Null for a custom profile, whose groups are the app's own; the patch adds no
+/// outbound, so the source recipe alone names them.
+
+@ProviderFor(sourcePreview)
+final sourcePreviewProvider = SourcePreviewFamily._();
+
+/// Null for a custom profile, whose groups are the app's own; the patch adds no
+/// outbound, so the source recipe alone names them.
+
+final class SourcePreviewProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<ProfilePreview?>,
+          ProfilePreview?,
+          FutureOr<ProfilePreview?>
+        >
+    with $FutureModifier<ProfilePreview?>, $FutureProvider<ProfilePreview?> {
+  /// Null for a custom profile, whose groups are the app's own; the patch adds no
+  /// outbound, so the source recipe alone names them.
+  SourcePreviewProvider._({
+    required SourcePreviewFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: _noRetry,
+         name: r'sourcePreviewProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$sourcePreviewHash();
+
+  @override
+  String toString() {
+    return r'sourcePreviewProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<ProfilePreview?> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<ProfilePreview?> create(Ref ref) {
+    final argument = this.argument as int;
+    return sourcePreview(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is SourcePreviewProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$sourcePreviewHash() => r'870071396b88e424e5015ec06b30a78daa77aa4f';
+
+/// Null for a custom profile, whose groups are the app's own; the patch adds no
+/// outbound, so the source recipe alone names them.
+
+final class SourcePreviewFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<ProfilePreview?>, int> {
+  SourcePreviewFamily._()
+    : super(
+        retry: _noRetry,
+        name: r'sourcePreviewProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// Null for a custom profile, whose groups are the app's own; the patch adds no
+  /// outbound, so the source recipe alone names them.
+
+  SourcePreviewProvider call(int profileId) =>
+      SourcePreviewProvider._(argument: profileId, from: this);
+
+  @override
+  String toString() => r'sourcePreviewProvider';
+}
+
 @ProviderFor(clashConfig)
 final clashConfigProvider = ClashConfigFamily._();
 
@@ -3646,7 +3649,7 @@ final class ClashConfigProvider
     required ClashConfigFamily super.from,
     required int super.argument,
   }) : super(
-         retry: null,
+         retry: _noRetry,
          name: r'clashConfigProvider',
          isAutoDispose: true,
          dependencies: null,
@@ -3686,13 +3689,13 @@ final class ClashConfigProvider
   }
 }
 
-String _$clashConfigHash() => r'ed8cfcf34801fae6f54b28ddcf5ea31bc49ad0ba';
+String _$clashConfigHash() => r'30bc900201c5f8d2b79b289ed9c809aa447d20e5';
 
 final class ClashConfigFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<ClashConfig>, int> {
   ClashConfigFamily._()
     : super(
-        retry: null,
+        retry: _noRetry,
         name: r'clashConfigProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
@@ -3761,7 +3764,7 @@ final class TailnetTargetsProvider
   }
 }
 
-String _$tailnetTargetsHash() => r'b2199e2a5a5b95c8246660bfb0d7bba45fde4150';
+String _$tailnetTargetsHash() => r'ef2942e7df2dee559ab9388c3e523f16b00d64e4';
 
 final class TailnetTargetsFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<TailnetProxies>, int> {
@@ -3779,90 +3782,6 @@ final class TailnetTargetsFamily extends $Family
 
   @override
   String toString() => r'tailnetTargetsProvider';
-}
-
-/// The groups a script leaves for a MATCH target; null without a script.
-
-@ProviderFor(scriptOutbounds)
-final scriptOutboundsProvider = ScriptOutboundsFamily._();
-
-/// The groups a script leaves for a MATCH target; null without a script.
-
-final class ScriptOutboundsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<ClashConfig?>,
-          ClashConfig?,
-          FutureOr<ClashConfig?>
-        >
-    with $FutureModifier<ClashConfig?>, $FutureProvider<ClashConfig?> {
-  /// The groups a script leaves for a MATCH target; null without a script.
-  ScriptOutboundsProvider._({
-    required ScriptOutboundsFamily super.from,
-    required int super.argument,
-  }) : super(
-         retry: _noRetry,
-         name: r'scriptOutboundsProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$scriptOutboundsHash();
-
-  @override
-  String toString() {
-    return r'scriptOutboundsProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $FutureProviderElement<ClashConfig?> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<ClashConfig?> create(Ref ref) {
-    final argument = this.argument as int;
-    return scriptOutbounds(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is ScriptOutboundsProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$scriptOutboundsHash() => r'ee0dec9a980bed9f0b2b9f35567391abd126cb8a';
-
-/// The groups a script leaves for a MATCH target; null without a script.
-
-final class ScriptOutboundsFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<ClashConfig?>, int> {
-  ScriptOutboundsFamily._()
-    : super(
-        retry: _noRetry,
-        name: r'scriptOutboundsProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  /// The groups a script leaves for a MATCH target; null without a script.
-
-  ScriptOutboundsProvider call(int profileId) =>
-      ScriptOutboundsProvider._(argument: profileId, from: this);
-
-  @override
-  String toString() => r'scriptOutboundsProvider';
 }
 
 @ProviderFor(profileMatchTarget)
@@ -3915,7 +3834,7 @@ final class ProfileMatchTargetProvider
 }
 
 String _$profileMatchTargetHash() =>
-    r'b42cc6c842bb53ac2928a0b2c4abf7943c5e3c54';
+    r'8f0cbdec64bbebea99b8ec20202356f06f2de553';
 
 final class ProfileMatchTargetFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<String?>, int> {

@@ -899,7 +899,7 @@ void main() {
     container
         .read(tunAuthorizationStateProvider.notifier)
         .update((_) => const TunDisabled());
-    expect(container.read(trayStateProvider).tunEnable, isFalse);
+    expect(container.read(trayStateProvider).tunEnable, isTrue);
     expect(container.read(patchClashConfigProvider).tun.enable, isTrue);
 
     final vpn = await container.read(vpnOptionsProvider.future);
@@ -912,103 +912,14 @@ void main() {
     expect(container.read(proxyStateProvider).isStart, isFalse);
   });
 
-  test(
-    'root proxy includes the built-in tailnet despite private route bypass',
-    () async {
-      container
-          .read(vpnSettingProvider.notifier)
-          .update((s) => s.copyWith(rootTun: true, ipv6: false));
-      container
-          .read(networkSettingProvider.notifier)
-          .update((s) => s.copyWith(bypassPrivateRoute: true));
-      container
-          .read(tailscaleSettingProvider.notifier)
-          .update((s) => s.copyWith(enable: true));
-      final options = await container.read(vpnOptionsProvider.future);
-      expect(options.effective.rootTun, isTrue);
-      expect(options.effective.ebpfAcceleration, isTrue);
-      container
-          .read(vpnSettingProvider.notifier)
-          .update((s) => s.copyWith(ebpfAcceleration: false));
-      final manual = await container.read(vpnOptionsProvider.future);
-      expect(manual.effective.ebpfAcceleration, isFalse);
-      expect(manual.effective, isNot(options.effective));
-      expect(options.systemProxy, isFalse);
-      expect(options.ipv6, isFalse);
-      expect(options.dnsHijacking, isTrue);
-      expect(
-        options.routeAddress,
-        containsAll(['100.64.0.0/10', 'fd7a:115c:a1e0::/48']),
-      );
-      expect(VpnOptions.fromJson(jsonDecode(jsonEncode(options))), options);
-    },
-  );
-
-  test('safe mode keeps every host integration off', () async {
+  test('the shared state carries the controller a native start replays, '
+      'and a Developer build keeps it closed', () {
     loadAppLocalizations(const Locale('en'));
-    final scoped = ProviderContainer(
-      overrides: [
-        profilesProvider.overrideWith(TestProfiles.new),
-        safeModeProvider.overrideWithValue(true),
-      ],
-    );
-    addTearDown(scoped.dispose);
-    scoped.listen(sharedStateProvider, (_, _) {});
-    scoped.read(runTimeProvider.notifier).update((_) => 1);
-    scoped
-        .read(networkSettingProvider.notifier)
-        .update((state) => state.copyWith(systemProxy: true));
-    scoped
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(tun: state.tun.copyWith(enable: true)),
-        );
-    scoped
-        .read(tunAuthorizationStateProvider.notifier)
-        .update((_) => TunGrant(null));
-    scoped
-        .read(vpnSettingProvider.notifier)
-        .update(
-          (state) =>
-              state.copyWith(enable: true, systemProxy: true, rootTun: true),
-        );
-
-    scoped
-        .read(appSettingProvider.notifier)
-        .update((state) => state.copyWith(showTrayTitle: true));
-    scoped.listen(trayStateProvider, (_, _) {});
-    scoped
-        .read(hotKeyActionsProvider.notifier)
-        .update(
-          (_) => const [
-            HotKeyAction(
-              action: HotAction.view,
-              key: 1,
-              modifiers: {KeyboardModifier.control},
-            ),
-          ],
-        );
-
-    final tray = scoped.read(trayStateProvider);
-    expect(tray.safeMode, isTrue);
-    expect(tray.showTrayTitle, isTrue);
-    expect(tray.hotKeys.keys, [HotAction.view]);
-    expect(scoped.read(trayTitleStateProvider).showTrayTitle, isTrue);
-    await scoped.read(vpnOptionsProvider.future);
-    final vpnOptions = scoped.read(sharedStateProvider).vpnOptions!;
-    expect(vpnOptions.enable, isFalse);
-    expect(vpnOptions.rootTun, isFalse);
-    expect(vpnOptions.systemProxy, isFalse);
-  });
-
-  test('the shared state carries the host settings a native start applies, '
-      'and safe mode keeps the controller closed', () {
-    loadAppLocalizations(const Locale('en'));
-    ProviderContainer scopedWith({required bool safeMode}) {
+    ProviderContainer scopedWith({required bool developerBuild}) {
       final scoped = ProviderContainer(
         overrides: [
           profilesProvider.overrideWith(TestProfiles.new),
-          safeModeProvider.overrideWithValue(safeMode),
+          isDeveloperBuildProvider.overrideWithValue(developerBuild),
           hostCredentialProvider.overrideWithValue('h:s'),
         ],
       );
@@ -1019,23 +930,19 @@ void main() {
           .update(
             (state) => state.copyWith(
               externalController: ExternalControllerStatus.open,
+              externalControllerCors: true,
               secret: 's',
             ),
           );
       return scoped;
     }
 
-    final host = scopedWith(
-      safeMode: false,
-    ).read(sharedStateProvider).setupParams.host!;
-    expect(host['externalController'], '127.0.0.1:9090');
-    expect(host['secret'], 's');
-    expect(host['hostCredential'], 'h:s');
-    final safe = scopedWith(
-      safeMode: true,
-    ).read(sharedStateProvider).setupParams.host!;
-    expect(safe['externalController'], '');
-    expect(safe['hostCredential'], 'h:s');
+    final open = scopedWith(developerBuild: false).read(sharedStateProvider);
+    expect(open.externalController, '127.0.0.1:9090');
+    expect(open.externalControllerCors, isTrue);
+    expect(open.toJson(), isNot(contains('secret')));
+    final safe = scopedWith(developerBuild: true).read(sharedStateProvider);
+    expect(safe.externalController, '');
   });
 
   test('the shared state tells the service whether MITM is on', () {

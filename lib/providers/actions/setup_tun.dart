@@ -14,7 +14,7 @@ mixin _SetupTunAuthorization on _$SetupAction {
       ref.read(tunAuthorizationStateProvider.notifier).value = next;
 
   /// Claims a grant as it is published: by [restart], or by a fresh restart.
-  Future<_Admission> _admit(CoreRestart? restart) async {
+  Future<SetupAdmission> _admit(CoreRestart? restart) async {
     Future<bool>? restarted;
     await requestAdmin(
       ref.read(patchClashConfigProvider).tun.enable,
@@ -27,13 +27,13 @@ mixin _SetupTunAuthorization on _$SetupAction {
       },
     );
     if (restarted case final restarted?) {
-      return _Refused(_FreshSessionNeeded(restarted));
+      return Refused(SetupNeedsFreshSession(restarted));
     }
     final session = _core.session;
     if (session == null && _core.bindsSessions) {
-      return const _Refused(_NoSession());
+      return const Refused(SetupWithoutSession());
     }
-    return _Admitted(session);
+    return Admitted(session);
   }
 
   void _revokeTunGrant(TunGrant grant) {
@@ -99,6 +99,7 @@ mixin _SetupTunAuthorization on _$SetupAction {
         .update((state) => state.copyWith.tun(enable: enable));
   }
 
+  /// Failure affects only this run and leaves the saved option and switch unchanged.
   void disableTunThisRun(String message) {
     if (_tun is TunDisabled) {
       return;
@@ -118,7 +119,7 @@ mixin _SetupTunAuthorization on _$SetupAction {
   bool get tunNeedsAuthorization => system.isDesktop;
 
   bool _tunWanted(bool enableTun) =>
-      enableTun && tunNeedsAuthorization && !ref.read(safeModeProvider);
+      enableTun && tunNeedsAuthorization && !ref.read(isDeveloperBuildProvider);
 
   @visibleForTesting
   Future<TunGrant?> requestAdmin(

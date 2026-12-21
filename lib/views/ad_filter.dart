@@ -180,15 +180,11 @@ class _AdFilterState extends ConsumerState<AdFilterView> {
           title: l.adFilter,
           body: AbsorbPointer(
             absorbing: store.busy,
-            child: ListView(
-              padding: context.listInsets.page(
-                top: context.contentTopPadding,
-                bottom: 20 + context.bottomInset,
-              ),
+            child: SectionsView(
+              bottom: 20,
               children: [
                 generateSection(
                   title: l.statistics,
-                  atTop: true,
                   items: [
                     if (data == null)
                       ListItem(title: Text(l.adOffline))

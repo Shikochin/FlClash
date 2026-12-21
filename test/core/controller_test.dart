@@ -19,6 +19,15 @@ import '../helpers/app_paths.dart';
 import '../helpers/core_mocks.dart';
 
 const _options = CoreOptions(testUrl: 'http://x.com');
+const _host = HostSettings(
+  externalController: '',
+  secret: '',
+  externalControllerCors: ControllerCorsArg(
+    allowOrigins: [],
+    allowPrivateNetwork: false,
+  ),
+  hostCredential: '',
+);
 
 const _applied = CoreLifecycleResult(
   revision: 1,
@@ -29,25 +38,27 @@ const _shareLinks = 'vmess://abc';
 const _unreadable = 'cannot unmarshal a non-mapping node into config.RawConfig';
 const _missingGroup = 'proxies: []\nrules:\n  - MATCH,Proxies\n';
 
-/// Answers `config.read` from the file's text as the Core does, refusing only
+/// Answers the check of a file as the Core does, refusing only
 /// text that is no config. Returns what each call saw.
 List<({String path, String text})> _stubConfigChecks(MockCoreApi api) {
   final checked = <({String path, String text})>[];
   String read(Invocation call) {
-    final path = call.positionalArguments.single as String;
+    final path = (call.positionalArguments.single as Recipe).source;
     final text = File(path).readAsStringSync();
     checked.add((path: path, text: text));
     return text;
   }
 
-  when(() => api.readConfig(any())).thenAnswer((call) async {
+  when(() => api.checkFile()).thenAnswer((call) async {
     if (read(call) == _shareLinks) {
       throw const CoreMethodException(code: 'rejected', message: _unreadable);
     }
-    return const ConfigReadOutput(config: {});
+    return const ProfilePreview();
   });
   return checked;
 }
+
+const _profile = ComposeProfile(Recipe(source: '/p.yaml'));
 
 void main() {
   late CoreMocks mocks;
@@ -56,8 +67,11 @@ void main() {
 
   setUpAll(() {
     registerFallbackValue(const ConfigPatch());
+    registerFallbackValue(const ComposeProfile(Recipe(source: '/')));
+    registerFallbackValue(const Recipe(source: '/'));
     registerFallbackValue(const CoreOptionsArg(testUrl: ''));
     registerFallbackValue(<JsonMap>[]);
+    registerFallbackValue(_host);
   });
 
   setUp(() {
@@ -174,7 +188,7 @@ void main() {
         code: 'core_unavailable',
         message: 'Core is not connected',
       );
-      when(() => api.readConfig(any())).thenThrow(unavailable);
+      when(() => api.checkFile()).thenThrow(unavailable);
 
       return expectLater(
         controller.validateConfig(written('proxies: []')),
@@ -318,30 +332,47 @@ void main() {
       void stubApply() {
         when(
           () => api.applyConfig(
-            profilePath: any(named: 'profilePath'),
-            overlay: any(named: 'overlay'),
+            profile: any(named: 'profile'),
             selection: any(named: 'selection'),
             options: any(named: 'options'),
             host: any(named: 'host'),
+            tailscaleInbound: any(named: 'tailscaleInbound'),
           ),
-        ).thenAnswer((_) async => const []);
+        ).thenAnswer((_) async => const ConfigApplyResult());
       }
 
-      test('applies the profile with its overlay and selection', () async {
+      test('applies the recipe with the selection', () async {
         stubApply();
-        const params = SetupParams(
-          base: SetupBase(path: '/p.yaml', overlay: {'mode': 'global'}),
-          selectedMap: {'G': 'P'},
-          options: _options,
+        const recipe = Recipe(
+          source: '/p.yaml',
+          patch: [
+            PatchEntry.replace(['mode'], 'global'),
+          ],
         );
-
-        await controller.setupConfig(params: params);
+        await controller.setupConfig(
+          profile: const ComposeProfile(recipe),
+          selection: const {'G': 'P'},
+          options: _options,
+          host: _host,
+          tailscaleInbound: const TailscaleInbound(tcp: [22], udp: [53]),
+        );
 
         verify(
           () => api.applyConfig(
-            profilePath: '/p.yaml',
-            overlay: {'mode': 'global'},
+            profile: any(
+              named: 'profile',
+              that: isA<ComposeProfile>().having(
+                (profile) => profile.recipe,
+                'recipe',
+                recipe,
+              ),
+            ),
             selection: {'G': 'P'},
+            host: _host,
+            tailscaleInbound: {
+              'tcp': [22],
+              'udp': [53],
+            },
             options: any(
               named: 'options',
               that: isA<CoreOptionsArg>().having(
@@ -356,68 +387,92 @@ void main() {
 
       test('hands the host settings on with the apply', () async {
         stubApply();
-        const host = {'secret': 's', 'hostCredential': 'h:s'};
+        const host = HostSettings(
+          externalController: '127.0.0.1:9090',
+          secret: 's',
+          externalControllerCors: ControllerCorsArg(
+            allowOrigins: [],
+            allowPrivateNetwork: false,
+          ),
+          hostCredential: 'h:s',
+        );
 
         await controller.setupConfig(
-          params: const SetupParams(
-            selectedMap: {},
+          profile: _profile,
+          selection: const {},
+          options: _options,
+          host: host,
+          tailscaleInbound: const TailscaleInbound(),
+        );
+
+        verify(
+          () => api.applyConfig(
+            profile: _profile,
+            selection: const {},
+            options: any(named: 'options'),
+            host: host,
+            tailscaleInbound: any(named: 'tailscaleInbound'),
+          ),
+        ).called(1);
+      });
+
+      test(
+        'hands a profile the app could not build on as the fallback',
+        () async {
+          stubApply();
+
+          await controller.setupConfig(
+            profile: const FallbackProfile('the script failed'),
+            selection: const {},
             options: _options,
-            host: host,
-          ),
-        );
+            host: _host,
+            tailscaleInbound: const TailscaleInbound(),
+          );
 
-        verify(
-          () => api.applyConfig(
-            profilePath: null,
-            overlay: null,
-            selection: const {},
-            options: any(named: 'options'),
-            host: host,
-          ),
-        ).called(1);
-      });
-
-      test('applies the config in the home directory without a base', () async {
-        stubApply();
-
-        await controller.setupConfig(
-          params: const SetupParams(selectedMap: {}, options: _options),
-        );
-
-        verify(
-          () => api.applyConfig(
-            profilePath: null,
-            overlay: null,
-            selection: const {},
-            options: any(named: 'options'),
-          ),
-        ).called(1);
-      });
+          verify(
+            () => api.applyConfig(
+              profile: any(
+                named: 'profile',
+                that: isA<FallbackProfile>().having(
+                  (profile) => profile.reason,
+                  'reason',
+                  'the script failed',
+                ),
+              ),
+              selection: const {},
+              options: any(named: 'options'),
+              host: any(named: 'host'),
+              tailscaleInbound: any(named: 'tailscaleInbound'),
+            ),
+          ).called(1);
+        },
+      );
 
       test('waits for asynchronous preload', () async {
-        const params = SetupParams(selectedMap: {}, options: _options);
         final preloadCompleter = Completer<void>();
         final events = <String>[];
         when(
           () => api.applyConfig(
-            profilePath: any(named: 'profilePath'),
-            overlay: any(named: 'overlay'),
+            profile: any(named: 'profile'),
             selection: any(named: 'selection'),
             options: any(named: 'options'),
+            host: any(named: 'host'),
+            tailscaleInbound: any(named: 'tailscaleInbound'),
           ),
         ).thenAnswer((_) {
           events.add('setup');
-          return Future.value(const []);
+          return Future.value(const ConfigApplyResult());
         });
-
-        var applied = false;
         final setupFuture = controller.setupConfig(
-          params: params,
+          profile: _profile,
+          selection: const {},
+          options: _options,
+          host: _host,
+          tailscaleInbound: const TailscaleInbound(),
           preloadInvoke: () async {
             events.add('preload');
             await preloadCompleter.future;
           },
-          onApplied: () => applied = true,
         );
         var completed = false;
         unawaited(setupFuture.then((_) => completed = true));
@@ -425,27 +480,30 @@ void main() {
 
         expect(events, ['setup', 'preload']);
         expect(completed, isFalse);
-        expect(applied, isFalse);
 
         preloadCompleter.complete();
         await setupFuture;
         expect(completed, isTrue);
-        expect(applied, isTrue);
       });
 
       test('surfaces what the Core refuses', () async {
         when(
           () => api.applyConfig(
-            profilePath: any(named: 'profilePath'),
-            overlay: any(named: 'overlay'),
+            profile: any(named: 'profile'),
             selection: any(named: 'selection'),
             options: any(named: 'options'),
+            host: any(named: 'host'),
+            tailscaleInbound: any(named: 'tailscaleInbound'),
           ),
         ).thenThrow(const CoreMethodException(code: 'rejected', message: 'x'));
 
         await expectLater(
           controller.setupConfig(
-            params: const SetupParams(selectedMap: {}, options: _options),
+            profile: _profile,
+            selection: const {},
+            options: _options,
+            host: _host,
+            tailscaleInbound: const TailscaleInbound(),
           ),
           throwsA(isA<CoreMethodException>()),
         );
@@ -456,10 +514,11 @@ void main() {
         () async {
           when(
             () => api.applyConfig(
-              profilePath: any(named: 'profilePath'),
-              overlay: any(named: 'overlay'),
+              profile: any(named: 'profile'),
               selection: any(named: 'selection'),
               options: any(named: 'options'),
+              host: any(named: 'host'),
+              tailscaleInbound: any(named: 'tailscaleInbound'),
             ),
           ).thenAnswer(
             (_) async => throw const CoreMethodException(
@@ -467,13 +526,14 @@ void main() {
               message: 'bad',
             ),
           );
-
-          var applied = false;
           await expectLater(
             controller.setupConfig(
-              params: const SetupParams(selectedMap: {}, options: _options),
+              profile: _profile,
+              selection: const {},
+              options: _options,
+              host: _host,
+              tailscaleInbound: const TailscaleInbound(),
               preloadInvoke: () async {},
-              onApplied: () => applied = true,
             ),
             throwsA(
               isA<CoreMethodException>().having(
@@ -483,7 +543,6 @@ void main() {
               ),
             ),
           );
-          expect(applied, isFalse);
         },
       );
 
@@ -496,10 +555,11 @@ void main() {
           addTearDown(() => debugPrint = print);
           when(
             () => api.applyConfig(
-              profilePath: any(named: 'profilePath'),
-              overlay: any(named: 'overlay'),
+              profile: any(named: 'profile'),
               selection: any(named: 'selection'),
               options: any(named: 'options'),
+              host: any(named: 'host'),
+              tailscaleInbound: any(named: 'tailscaleInbound'),
             ),
           ).thenAnswer(
             (_) async => throw const CoreMethodException(
@@ -507,13 +567,14 @@ void main() {
               message: 'apply failed',
             ),
           );
-
-          var applied = false;
           await expectLater(
             controller.setupConfig(
-              params: const SetupParams(selectedMap: {}, options: _options),
+              profile: _profile,
+              selection: const {},
+              options: _options,
+              host: _host,
+              tailscaleInbound: const TailscaleInbound(),
               preloadInvoke: () async => throw StateError('preload failed'),
-              onApplied: () => applied = true,
             ),
             throwsA(
               isA<CoreMethodException>().having(
@@ -523,7 +584,6 @@ void main() {
               ),
             ),
           );
-          expect(applied, isFalse);
           expect(
             logs,
             contains(
@@ -533,29 +593,26 @@ void main() {
         },
       );
 
-      test(
-        'surfaces the preload error directly and signals onApplied when apply succeeds',
-        () async {
-          stubApply();
+      test('answers the preload error when the apply succeeds', () async {
+        stubApply();
+        final applied = await controller.setupConfig(
+          profile: _profile,
+          selection: const {},
+          options: _options,
+          host: _host,
+          tailscaleInbound: const TailscaleInbound(),
+          preloadInvoke: () async => throw StateError('preload failed'),
+        );
 
-          var applied = false;
-          await expectLater(
-            controller.setupConfig(
-              params: const SetupParams(selectedMap: {}, options: _options),
-              preloadInvoke: () async => throw StateError('preload failed'),
-              onApplied: () => applied = true,
-            ),
-            throwsA(
-              isA<StateError>().having(
-                (e) => e.message,
-                'message',
-                'preload failed',
-              ),
-            ),
-          );
-          expect(applied, isTrue);
-        },
-      );
+        expect(
+          applied.preloadFailure?.$1,
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'preload failed',
+          ),
+        );
+      });
     });
   });
 
@@ -639,88 +696,15 @@ void main() {
 
     Future<String> profilePath(int id) => appPath.getProfilePath('$id');
 
-    test('readConfig reads the profile of the id', () async {
-      final path = await profilePath(7);
+    test('previewProfile asks the Core what a recipe makes', () async {
+      final recipe = Recipe(source: await profilePath(7));
       when(
-        () => api.readConfig(path),
-      ).thenAnswer((_) async => const ConfigReadOutput(config: {'port': 1}));
+        () => api.previewProfile(recipe, document: true),
+      ).thenAnswer((_) async => const ProfilePreview(document: 'mode: rule'));
 
-      expect(await controller.readConfig(7), {'port': 1});
-    });
+      final preview = await controller.previewProfile(recipe, document: true);
 
-    test('readConfig is empty when the Core returns no config', () async {
-      when(
-        () => api.readConfig(any()),
-      ).thenAnswer((_) async => const ConfigReadOutput());
-
-      expect(await controller.readConfig(7), isEmpty);
-    });
-
-    test('getProfileOutbounds lists names and types', () async {
-      final path = await profilePath(7);
-      when(() => api.profileOutbounds(path)).thenAnswer(
-        (_) async => const ProfileOutbounds(
-          proxies: [OutboundRef(name: 'a', type: 'ss')],
-          proxyGroups: [OutboundRef(name: 'G', type: 'select')],
-        ),
-      );
-
-      expect(await controller.getProfileOutbounds(7), {
-        'proxies': [
-          {'name': 'a', 'type': 'ss'},
-        ],
-        'proxy-groups': [
-          {'name': 'G', 'type': 'select'},
-        ],
-      });
-    });
-
-    test('buildProfile returns the text the Core built', () async {
-      const base = SetupBase(path: '/p.yaml', overlay: {'mode': 'global'});
-      when(
-        () => api.buildProfile('/p.yaml', {'mode': 'global'}),
-      ).thenAnswer((_) async => const TextOutput(text: 'mode: global'));
-
-      expect(await controller.buildProfile(base), 'mode: global');
-    });
-
-    test('buildProfile is empty when the Core returns no text', () async {
-      when(
-        () => api.buildProfile(any(), any()),
-      ).thenAnswer((_) async => const TextOutput());
-
-      expect(
-        await controller.buildProfile(
-          const SetupBase(path: '/p.yaml', overlay: {}),
-        ),
-        isEmpty,
-      );
-    });
-
-    test('getProfileBase drops the rules from the config', () async {
-      final path = await profilePath(7);
-      when(() => api.inspectProfile(path)).thenAnswer(
-        (_) async => const ProfileInspect(
-          config: {
-            'port': 1,
-            'rule': ['MATCH,DIRECT'],
-          },
-          digest: 'd',
-          matchRules: ['MATCH,DIRECT'],
-          proxies: 2,
-          proxyGroups: 1,
-          rules: 3,
-        ),
-      );
-
-      final result = await controller.getProfileBase(7);
-
-      expect(result.path, path);
-      expect(result.base.config, {'port': 1});
-      expect(result.base.digest, 'd');
-      expect(result.base.proxies, 2);
-      expect(result.base.proxyGroups, 1);
-      expect(result.base.rules, 3);
+      expect(preview.document, 'mode: rule');
     });
   });
 

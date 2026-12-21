@@ -73,7 +73,7 @@ jobs:
       - name: Setup Rust cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: plugins/rust_api/rust
+          workspaces: plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
           save-if: ${{ env.BRANCH_CACHE }}
 
@@ -224,7 +224,7 @@ jobs:
         with:
           workspaces: |
             services/helper
-            plugins/rust_api/rust
+            plugins/native/rust
           save-if: ${{ env.BRANCH_CACHE }}
 
       - name: Install Linux build dependencies
@@ -235,13 +235,13 @@ jobs:
       - name: Check format
         run: |
           cargo fmt --manifest-path services/helper/Cargo.toml -- --check
-          cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
+          cargo fmt --manifest-path plugins/native/rust/Cargo.toml -- --check
           cargo fmt --manifest-path android/core/jni/Cargo.toml -- --check
 
       - name: Run tests
         run: |
           cargo test --manifest-path services/helper/Cargo.toml
-          cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
+          cargo test --manifest-path plugins/native/rust/Cargo.toml
           cargo test --manifest-path android/core/jni/Cargo.toml --lib
 
   rust-core:
@@ -305,7 +305,10 @@ jobs:
 
       - name: Build release core
         working-directory: concord
-        run: cargo build --release -p concord-desktop
+        env:
+          CFLAGS: -DNDEBUG
+          CXXFLAGS: -DNDEBUG
+        run: cargo build --release --locked -p concord-desktop
 
       - name: Check binary size
         working-directory: concord
@@ -490,7 +493,7 @@ jobs:
 
       - name: Skip native build hooks
         run: |
-          yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+          yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.native.build_assets = false' pubspec.yaml
 
       - name: Merge the build manifests
         run: dart run tool/package.dart merge artifacts/* --out dist

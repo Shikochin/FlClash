@@ -23,7 +23,7 @@ class CommonAction extends _$CommonAction {
     if (running &&
         vpn.enable &&
         vpn.rootTun &&
-        !ref.read(safeModeProvider) &&
+        !ref.read(isDeveloperBuildProvider) &&
         !_authorizingRoot) {
       unawaited(_authorizeRootAndRun());
       return;
@@ -47,7 +47,7 @@ class CommonAction extends _$CommonAction {
   }
 
   void _setRunning(bool running) {
-    if (!ref.read(safeModeProvider) && _core.androidService != null) {
+    if (!ref.read(isDeveloperBuildProvider) && _core.androidService != null) {
       final view = ref.read(androidServiceViewProvider);
       if (running && (!view.known || view.animation == true)) return;
       ref.read(androidServiceViewProvider.notifier).animate(running);

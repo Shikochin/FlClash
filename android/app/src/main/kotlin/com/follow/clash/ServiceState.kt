@@ -11,6 +11,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+enum class RunState {
+    STARTED,
+    STARTING,
+    STOPPING,
+    STOPPED,
+}
+
+/** An unavailable tile takes no taps, so a start stays tappable while it waits on a permission dialog. */
+enum class TileState {
+    ACTIVE,
+    INACTIVE,
+    UNAVAILABLE,
+}
+
 internal sealed class ServiceFailure(val code: String) {
     data object VpnPermission : ServiceFailure("vpn_permission")
     data object RootProxy : ServiceFailure("root_proxy")
@@ -26,6 +40,7 @@ object ServiceState {
     }
 
     val runState = machine.runState
+    val tileState = machine.tileState
 
     val isRunRequested: Boolean
         get() = machine.isRunRequested

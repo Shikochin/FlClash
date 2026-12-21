@@ -7,17 +7,22 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:rust_api/rust_api.dart' as rust_api;
+import 'package:native/native.dart' as native;
 
 typedef ProcessRunner =
     Future<ProcessResult> Function(String executable, List<String> arguments);
 
+@visibleForTesting
+ProcessRunner runProcess = Process.run;
+
+Future<ProcessResult> runSystemProcess(
+  String executable,
+  List<String> arguments,
+) => runProcess(executable, arguments);
+
 class System {
   static System? _instance;
   bool _isTV = false;
-
-  @visibleForTesting
-  ProcessRunner runProcess = Process.run;
 
   System._internal();
 
@@ -48,7 +53,7 @@ class System {
       _isTV = info.isTelevision;
       return info.sdkInt;
     }
-    return rust_api.osMajorVersion();
+    return native.osMajorVersion();
   }
 
   /// A read-only nosuid mount at a path that changes every run: no elevation sticks.
@@ -72,11 +77,9 @@ class System {
     if (Platform.isWindows) {
       return windowsHelperRegistered(
         dword: (value) =>
-            rust_api.readLocalMachineDword(key: helperServiceKey, value: value),
-        string: (value) => rust_api.readLocalMachineString(
-          key: helperServiceKey,
-          value: value,
-        ),
+            native.readLocalMachineDword(key: helperServiceKey, value: value),
+        string: (value) =>
+            native.readLocalMachineString(key: helperServiceKey, value: value),
         helperCopy: windowsHelperCopyPath(),
       );
     }
@@ -163,7 +166,7 @@ class System {
 final system = System();
 
 String? windowsHelperCopyPath() {
-  final programFiles = rust_api.programFilesDir();
+  final programFiles = native.programFilesDir();
   return programFiles == null
       ? null
       : p.windows.join(programFiles, appHelperService, '$appHelperService.exe');
@@ -171,9 +174,6 @@ String? windowsHelperCopyPath() {
 
 class MacOS implements SystemDnsPort {
   static MacOS? _instance;
-
-  @visibleForTesting
-  ProcessRunner runProcess = Process.run;
 
   MacOS._internal();
 

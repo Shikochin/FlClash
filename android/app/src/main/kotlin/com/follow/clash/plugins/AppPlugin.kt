@@ -407,8 +407,8 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     override fun onDetachedFromActivity() {
         channel.invokeMethod("exit", null)
-        detachFromActivity()
         permissions.cancelAll()
         RootAccess.cancelRequest()
+        detachFromActivity()
     }
 }

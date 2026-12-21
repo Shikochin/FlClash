@@ -278,15 +278,9 @@ class _EditAdSourceState extends ConsumerState<_EditAdSource> {
               tooltip: appLocalizations.save,
             ),
             body: Builder(
-              builder: (context) => ListView(
-                padding: context.listInsets.page().copyWith(
-                  top: context.sectionsTopPadding,
-                  bottom: context.bottomInset + 16,
-                ),
-                children: [
-                  ErrorBanner(message: issue?.message ?? _error),
-                  ...sections,
-                ],
+              builder: (context) => SectionsView(
+                banner: ErrorBanner(message: issue?.message ?? _error),
+                children: sections,
               ),
             ),
           ),

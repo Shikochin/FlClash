@@ -128,7 +128,6 @@ const _argumentTypes = {
 /// Closed sets and unions Dart keeps as the wire's own string or never reads:
 /// a value it does not know reaches the views as text, not as a decode.
 const _keptAsText = {
-  'ApplySource',
   'DelayRunEvent',
   'FindProcessMode',
   'Network',
@@ -151,6 +150,7 @@ const _keptAsText = {
   'ErrorData',
   'Output',
   'TunSource',
+  'ApplySource',
 };
 
 /// Compares what Dart read, in the answer's own keys, with the answers it was

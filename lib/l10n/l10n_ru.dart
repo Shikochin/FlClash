@@ -425,6 +425,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get update => 'Обновить';
 
   @override
+  String get updatingProfiles => 'Обновление профилей';
+
+  @override
   String get add => 'Добавить';
 
   @override
@@ -603,11 +606,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get systemProxy => 'Системный прокси';
 
   @override
-  String get safeMode => 'Безопасный режим';
+  String systemProxyFailed(Object reason) {
+    return 'Не удалось настроить системный прокси: $reason';
+  }
 
   @override
-  String safeModeAppTitle(Object appName) {
-    return '$appName (Безопасный режим)';
+  String get developerNoSystemChanges => 'Не изменяет системные настройки';
+
+  @override
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
   }
 
   @override
@@ -1949,9 +1957,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get none => 'Нет';
 
   @override
-  String get advancedConfig => 'Расширенная конфигурация';
-
-  @override
   String get addRule => 'Добавить правило';
 
   @override
@@ -1965,6 +1970,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get customExit => 'Свой выход';
+
+  @override
+  String get existingExits => 'Существующие выходы';
 
   @override
   String get inputExitName => 'Введите название выхода';
@@ -2498,9 +2506,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get customProfile => 'Пользовательский';
 
   @override
-  String get customResources => 'Пользовательские';
-
-  @override
   String get unknownNetworkError => 'Неизвестная сетевая ошибка';
 
   @override
@@ -2594,6 +2599,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get delayTest => 'Тест задержки';
+
+  @override
+  String get testingDelay => 'Проверка задержки';
 
   @override
   String get proxyGroupEmpty => 'Группа прокси пуста';
@@ -2891,6 +2899,26 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'Метка DSCP не может превышать 63';
+
+  @override
+  String vpnAddress(Object family) {
+    return 'CIDR $family';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return 'Введите корректный адрес $family и префикс.';
+  }
+
+  @override
+  String get vpnAddressHint =>
+      'Выбирайте адреса за пределами диапазона fake-ip.';
+
+  @override
+  String get vpnAddressSpace4 => 'Нужны два узла для IP и DNS (+1).';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS (+1) вне подсети.';
 
   @override
   String get invalidCidrContent =>
@@ -4580,8 +4608,8 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String mitmExitModules(Object modules) {
-    return 'Из модулей: $modules';
+  String mitmExitProfileNote(Object name) {
+    return 'Настройка действует только для профиля «$name». У каждого профиля своя настройка.';
   }
 
   @override
@@ -4819,6 +4847,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get mitmModuleHostsUnread => 'Не удалось прочитать хосты этого модуля';
+
+  @override
+  String mitmModuleReadFailed(Object error) {
+    return 'Не удалось прочитать: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'Файл модуля не найден';
 
   @override
   String get skipServerCertVerify => 'Пропускать проверку сертификата сервера';
@@ -5134,9 +5170,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Условия по одному полю объединяются через «или», по разным полям — через «и».';
 
   @override
-  String get meshNetworks => 'Mesh-сеть';
-
-  @override
   String get enableTailscale => 'Включить Tailscale';
 
   @override
@@ -5175,6 +5208,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get tailnetStartHint =>
       'Tailscale подключится автоматически после запуска службы FlClash.';
+
+  @override
+  String get tailnetSuspendedDesc =>
+      'Tailscale подключится автоматически, когда FlClash выйдет из режима приостановки.';
 
   @override
   String get tailnetRetryHint =>
@@ -5229,6 +5266,20 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get tailnetRouting => 'Маршрутизация';
+
+  @override
+  String get tailnetInboundPorts => 'Входящие порты';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'Устройства вашего tailnet могут подключаться к этим портам данного устройства по его адресу Tailscale.';
+
+  @override
+  String get tailnetInboundPortInvalid =>
+      'Введите порты от 1 до 65535 через запятую.';
+
+  @override
+  String get tailnetInboundTcpReserved => 'TCP-порт 1 занят Tailscale.';
 
   @override
   String get tailnetOfficial => 'Tailscale';
@@ -5309,10 +5360,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get meshExitNodeNote =>
       'Выходной узел используется только для трафика, который правила или группы направляют в TAILSCALE.';
-
-  @override
-  String get meshSubnetBypassNote =>
-      'Пока частные адреса идут в обход, маршруты в 10.0.0.0/8 и 192.168.0.0/16 не проходят через FlClash.';
 
   @override
   String get deviceName => 'Имя устройства';
@@ -5446,4 +5493,32 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get profileResources => 'Ресурсы профилей';
+
+  @override
+  String get resourcesBasic => 'Основные';
+
+  @override
+  String get resourcesAdvanced => 'Расширенные';
+
+  @override
+  String get coreGroup => 'Ядро';
+
+  @override
+  String get mitmTrustUnknown => 'Статус неизвестен';
+
+  @override
+  String get certificate => 'Сертификат';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'Для расшифровки HTTPS нужен корневой сертификат, который FlClash создаёт на этом устройстве.';
+
+  @override
+  String get generate => 'Создать';
+
+  @override
+  String get mitmTrustNotGenerated => 'Не создан';
 }

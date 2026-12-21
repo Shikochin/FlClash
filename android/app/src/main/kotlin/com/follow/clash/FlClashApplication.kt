@@ -10,7 +10,7 @@ class FlClashApplication : Application() {
         super.attachBaseContext(base)
         GlobalState.init(this)
         WorkerLoader.launch = {
-            val options = sharedState.vpnOptions
+            val options = storedState.shared.vpnOptions
             if (options?.enable == true && options.rootTun) RootWorker.launch(this) else null
         }
     }

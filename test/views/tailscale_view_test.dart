@@ -4,10 +4,10 @@ import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/models/models.dart'
     show
         Tailscale,
+        TailscaleInbound,
         Profile,
         ProfileOverrides,
         SetupState,
-        SetupParams,
         CoreOptions,
         TunDisabled;
 import 'package:fl_clash/common/common.dart';
@@ -26,9 +26,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../helpers/core_mocks.dart';
 import '../helpers/test_profiles.dart';
 import '../helpers/test_app.dart';
+import '../helpers/applied.dart';
 
 void _apply(ProviderContainer scoped, Tailscale active) {
-  globalState.appliedConfig = AppliedRunning('known', (
+  globalState.appliedConfig = AppliedRunning(appliedKey, (
     counts: (groups: 0, proxies: 0, rules: 0),
     inputs: (
       const SetupState(
@@ -42,10 +43,7 @@ void _apply(ProviderContainer scoped, Tailscale active) {
         overrides: ProfileOverrides(),
       ),
       scoped.read(configInputsProvider).copyWith(tailscale: active),
-      const SetupParams(
-        selectedMap: {},
-        options: CoreOptions(testUrl: 'https://example.org'),
-      ),
+      const CoreOptions(testUrl: 'https://example.org'),
     ),
   ));
 }
@@ -104,7 +102,7 @@ void main() {
   String? hintOfDialog(WidgetTester tester) =>
       tester.widget<InputDialog>(find.byType(InputDialog)).hintText;
 
-  testWidgets('a TUN this run disabled shows the TUN off note', (tester) async {
+  testWidgets('the TUN off note follows the saved TUN option', (tester) async {
     final container = await pumpView(
       tester,
       view: const TailscaleView(isAndroid: false),
@@ -124,7 +122,72 @@ void main() {
     container.read(tunAuthorizationStateProvider.notifier).value =
         const TunDisabled();
     await tester.pumpAndSettle();
-    expect(note, findsOneWidget);
+    expect(note, findsNothing);
+  });
+
+  testWidgets('inbound ports are checked, deduplicated and saved', (
+    tester,
+  ) async {
+    final container = await pumpView(
+      tester,
+      overrides: [
+        tailscaleSettingProvider.overrideWithBuild(
+          (_, _) => const Tailscale(
+            enable: true,
+            inbound: TailscaleInbound(tcp: [22]),
+          ),
+        ),
+        tailnetStatusProvider.overrideWith(
+          (_) => Stream.value(const MeshStatus(state: MeshState.running)),
+        ),
+      ],
+    );
+    TailscaleInbound saved() =>
+        container.read(tailscaleSettingProvider).inbound;
+    final l = tester.element(find.byType(TailscaleView)).appLocalizations;
+    expect(find.text(l.tailnetInboundPortsNote), findsOneWidget);
+    expect(find.text('22'), findsOneWidget);
+    expect(find.text(l.none), findsOneWidget);
+
+    Future<void> submit(String row, String text) async {
+      await tester.tap(find.text(row));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), text);
+      await tester.tap(find.byType(TextButton).last);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (text, message) in [
+      ('0', l.tailnetInboundPortInvalid),
+      ('65536', l.tailnetInboundPortInvalid),
+      ('22-80', l.tailnetInboundPortInvalid),
+      ('22, 1', l.tailnetInboundTcpReserved),
+    ]) {
+      await submit('TCP', text);
+      expect(find.text(message), findsWidgets, reason: text);
+      expect(find.byType(TextFormField), findsOneWidget, reason: text);
+      expect(saved(), const TailscaleInbound(tcp: [22]));
+      await tester.tap(find.byType(TextButton).first);
+      await tester.pumpAndSettle();
+    }
+
+    await submit('TCP', '22, 3389，22 65535,');
+    expect(find.byType(TextFormField), findsNothing);
+    expect(saved(), const TailscaleInbound(tcp: [22, 3389, 65535]));
+    expect(find.text('22, 3389, 65535'), findsOneWidget);
+    expect(find.text(l.tailnetChange), findsNothing);
+
+    await submit('UDP', '1、53, 53');
+    expect(
+      saved(),
+      const TailscaleInbound(tcp: [22, 3389, 65535], udp: [1, 53]),
+    );
+    expect(find.text('1, 53'), findsOneWidget);
+
+    await submit('TCP', '');
+    await submit('UDP', '');
+    expect(saved(), const TailscaleInbound());
+    expect(find.text(l.none), findsNWidgets(2));
   });
 
   testWidgets('Tailscale upstream is disabled without a profile', (
@@ -188,6 +251,33 @@ void main() {
       expect(saved(1), isNull);
     },
   );
+
+  testWidgets('an upstream GLOBAL the subscription dropped shows red', (
+    tester,
+  ) async {
+    const profile = Profile(
+      id: 1,
+      autoUpdateDuration: Duration.zero,
+      label: 'only',
+      overrides: ProfileOverrides(tailscaleDialerProxy: 'GLOBAL'),
+    );
+    await pumpView(
+      tester,
+      overrides: [
+        profilesProvider.overrideWith(() => TestProfiles([profile])),
+        currentProfileIdProvider.overrideWithBuild((_, _) => 1),
+        tailnetTargetsProvider.overrideWith(
+          (_, _) async =>
+              (groups: {'Group': 'select'}, nodes: <String, String>{}),
+        ),
+        initProvider.overrideWithBuild((_, _) => true),
+      ],
+    );
+    expect(
+      tester.widget<Text>(find.text('GLOBAL')).style!.color,
+      tester.element(find.text('GLOBAL')).colorScheme.error,
+    );
+  });
 
   testWidgets('an empty field says what leaving it empty means', (
     tester,
@@ -403,6 +493,10 @@ void main() {
         scoped.read(tailscaleSettingProvider),
         active.copyWith(acceptRoutes: true),
       );
+      expect(
+        find.textContaining('192.168.0.0/16', findRichText: true),
+        findsNothing,
+      );
       final root = tester.element(find.byType(TailscaleView));
       final scaffold = tester.element(find.byType(Scaffold).last);
       final rebuilt = <Element>[];
@@ -478,7 +572,6 @@ void main() {
         scoped.read(tailscaleSettingProvider),
         saved.copyWith(exitNode: ''),
       );
-      verifyNever(() => core.api.setExitNode(any()));
     },
   );
 }

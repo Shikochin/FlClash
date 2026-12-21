@@ -82,7 +82,7 @@ class UpdateAction extends _$UpdateAction {
     _state = const UpdatePrompted();
     bool? accepted;
     try {
-      accepted = await dialogs.showMessage(
+      accepted = await _ask(
         title: currentAppLocalizations.discoverNewVersion,
         message: _releaseSpan(
           globalState.navigatorKey.currentContext!,
@@ -324,7 +324,7 @@ class UpdateAction extends _$UpdateAction {
   Future<bool> _mayInstallApk(App android, String tag) async {
     try {
       if (await android.canRequestPackageInstalls()) return true;
-      final open = await dialogs.showMessage(
+      final open = await _ask(
         title: currentAppLocalizations.updateInstallPermissionRequired,
         message: TextSpan(
           text: currentAppLocalizations.updateInstallPermissionDesc,
@@ -391,7 +391,7 @@ class UpdateAction extends _$UpdateAction {
   }
 
   Future<void> _showUpdateFailure(String tag, String message) async {
-    final res = await dialogs.showMessage(
+    final res = await _ask(
       title: currentAppLocalizations.updateFailed,
       message: TextSpan(text: message),
       confirmText: currentAppLocalizations.goDownload,
@@ -399,5 +399,21 @@ class UpdateAction extends _$UpdateAction {
     if (res == true) {
       _openReleasePage(tag);
     }
+  }
+
+  /// On a remote, opens on confirm: cancel on an automatic check stops checks.
+  Future<bool?> _ask({
+    required String title,
+    required InlineSpan message,
+    required String confirmText,
+    String? cancelText,
+  }) {
+    return dialogs.showMessage(
+      title: title,
+      message: message,
+      confirmText: confirmText,
+      cancelText: cancelText,
+      autofocusConfirm: true,
+    );
   }
 }

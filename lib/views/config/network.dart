@@ -11,7 +11,6 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/mitm.dart';
-import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/views/config/override.dart';
 import 'package:fl_clash/views/config/tun.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -189,7 +188,7 @@ class TUNItem extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     return ConfigToggleItem(
       title: (l) => l.tun,
-      selector: effectiveTunProvider,
+      selector: patchClashConfigProvider.select((s) => s.tun.enable),
       onChanged: (ref, value) =>
           ref.read(setupActionProvider.notifier).setTun(value),
     );
@@ -244,6 +243,58 @@ class Ipv6Item extends ConsumerWidget {
       title: (l) => 'IPv6',
       selector: vpnSettingProvider.select((s) => s.ipv6),
       onChanged: _vpnWriter((state, value) => state.copyWith(ipv6: value)),
+    );
+  }
+}
+
+class _VpnAddressItem extends ConsumerWidget {
+  const _VpnAddressItem({required this.ipv6});
+
+  final bool ipv6;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.appLocalizations;
+    final family = ipv6 ? 'IPv6' : 'IPv4';
+    final title = l.vpnAddress(family);
+    final enabled =
+        !ipv6 || ref.watch(vpnSettingProvider.select((s) => s.ipv6));
+    final address = ref.watch(
+      vpnSettingProvider.select((s) => ipv6 ? s.inet6Address : s.inet4Address),
+    );
+    final subtitle = Text(address.isEmpty ? l.defaultText : address);
+    if (!enabled) {
+      return Opacity(
+        opacity: 0.38,
+        child: ListItem(title: Text(title), subtitle: subtitle),
+      );
+    }
+    return ListItem.input(
+      title: Text(title),
+      subtitle: subtitle,
+      dialogTitle: title,
+      value: address,
+      resetValue: '',
+      hintText: l.defaultText,
+      keyboardType: TextInputType.url,
+      validator: (text) =>
+          switch (vpnAddressError(text?.trim() ?? '', ipv6: ipv6)) {
+            VpnAddressError.invalid => l.invalidVpnAddress(family),
+            VpnAddressError.noRoom =>
+              ipv6 ? l.vpnAddressSpace6 : l.vpnAddressSpace4,
+            null => null,
+          },
+      onChanged: (text) {
+        final value = text?.trim();
+        if (!context.mounted || value == null || value == address) return;
+        ref
+            .read(vpnSettingProvider.notifier)
+            .update(
+              (s) => ipv6
+                  ? s.copyWith(inet6Address: value)
+                  : s.copyWith(inet4Address: value),
+            );
+      },
     );
   }
 }
@@ -475,7 +526,7 @@ class _NumberItem extends ConsumerWidget {
 
 // Android's VPN service starts from these rows; the desktop TUN takes the
 // same keys as overrides, so a profile's own values apply unless picked.
-List<Widget> tunItems({bool root = false}) {
+List<Widget> tunItems({bool root = false, String? module}) {
   return [
     if (!root) ...[
       _NumberItem(
@@ -502,6 +553,7 @@ List<Widget> tunItems({bool root = false}) {
     const RouteAddressItem(),
     ConfigListEditItem(
       title: (l) => l.routeExcludeAddress,
+      subtitle: module == null ? null : (l) => l.mitmChangeReplacedBy(module),
       itemMaxLength: TextInputLimits.cidr,
       itemValidator: validateCidr,
       selector: patchClashConfigProvider.select(
@@ -533,9 +585,14 @@ class TunSection extends ConsumerWidget {
       final mode = ref.watch(_takeoverMode);
       if (mode == TrafficTakeoverMode.ports) return const SizedBox.shrink();
       final root = mode == TrafficTakeoverMode.tproxy;
+      final module = ref.watch(
+        mitmTakeoverProvider.select(
+          (value) => value.value?.keys[MitmNetworkKey.routeExcludeAddress],
+        ),
+      );
       return generateSection(
         title: root ? appLocalizations.routeAddress : appLocalizations.tun,
-        items: tunItems(root: root),
+        items: tunItems(root: root, module: module),
       );
     }
     return OverrideSection(
@@ -588,7 +645,7 @@ List<Widget> networkOptionsItems({
 }) {
   return [
     if (isDesktop) const TUNItem(),
-    // makeRealProfileTask drops interface-name on Android, so these rows only
+    // The recipe's patch drops interface-name on Android, so these rows only
     // apply on desktop.
     if (isDesktop) ...[
       const InterfaceNameModeItem(),
@@ -607,7 +664,7 @@ class VpnSections extends ConsumerWidget {
       networkSettingProvider.select((state) => state.authentication.enable),
     );
     final mode = ref.watch(_takeoverMode);
-    return Column(
+    return SectionColumn(
       children: [
         const TrafficTakeoverItem(),
         if (mode == TrafficTakeoverMode.tproxy)
@@ -637,13 +694,16 @@ class VpnSections extends ConsumerWidget {
               VpnSystemProxyItem(),
               BypassDomainItem(),
               AllowBypassItem(),
+              _VpnAddressItem(ipv6: false),
               Ipv6Item(),
+              _VpnAddressItem(ipv6: true),
               DNSHijackingItem(),
             ],
             footer: [
               if (authenticationEnable)
                 appLocalizations.authenticationSystemProxyDesc,
               appLocalizations.bypassDomainDesc,
+              appLocalizations.vpnAddressHint,
             ].join('\n'),
           ),
       ],
@@ -699,11 +759,7 @@ class NetworkListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: context.listInsets.page().copyWith(
-        top: context.sectionsTopPadding,
-        bottom: 16 + context.bottomInset,
-      ),
+    return SectionsView(
       children: [
         if (system.isAndroid) const VpnSections(),
         if (system.isDesktop) const SystemProxySection(),

@@ -680,14 +680,12 @@ class _EditCustomProxyViewState extends ConsumerState<EditCustomProxyView> {
       confirmationAction: customSaveAction(context, onPressed: _handleSave),
       body: CustomScrollView(
         slivers: [
-          SliverCustomIssuesBanner(issues: issues),
-          SliverPadding(
-            padding: context.listInsets.page().copyWith(
-              bottom: 20 + context.bottomInset,
-            ),
-            sliver: SliverList.list(
-              children: [
-                generateSection(
+          SliverSections(
+            banner: CustomIssuesBanner(issues: issues),
+            bottom: 20,
+            slivers: [
+              SliverToBoxAdapter(
+                child: generateSection(
                   title: appLocalizations.basicInfo,
                   items: [
                     _buildTextItem(
@@ -730,28 +728,34 @@ class _EditCustomProxyViewState extends ConsumerState<EditCustomProxyView> {
                     ),
                   ],
                 ),
-                if (easyTier) _buildEasyTierSection(proxy),
-                generateSection(
-                  title: appLocalizations.authentication,
-                  items: [
-                    for (final field in fields)
-                      if (field.isCredential) _buildField(proxy, field),
-                  ],
-                ),
-                _buildOptions(proxy),
-                generateSection(
-                  title: appLocalizations.action,
-                  items: [
-                    if (!_isNew)
-                      FormRow(
-                        title: appLocalizations.delete,
-                        titleStyle: TextStyle(color: context.colorScheme.error),
-                        onPressed: _handleDelete,
-                      ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+              SliverList.list(
+                children: [
+                  if (easyTier) _buildEasyTierSection(proxy),
+                  generateSection(
+                    title: appLocalizations.authentication,
+                    items: [
+                      for (final field in fields)
+                        if (field.isCredential) _buildField(proxy, field),
+                    ],
+                  ),
+                  _buildOptions(proxy),
+                  generateSection(
+                    title: appLocalizations.action,
+                    items: [
+                      if (!_isNew)
+                        FormRow(
+                          title: appLocalizations.delete,
+                          titleStyle: TextStyle(
+                            color: context.colorScheme.error,
+                          ),
+                          onPressed: _handleDelete,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fl_clash/bootstrap.dart';
 import 'package:fl_clash/common/app_localizations.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/database/database.dart' as db;
@@ -54,6 +55,44 @@ void main() {
 
       expect(container.read(currentProfileIdProvider), isNull);
       expect(setup.running, isEmpty);
+    });
+
+    test('deleting a profile removes its file and the source written for '
+        'it', () async {
+      final root = Directory.systemTemp.createTempSync('profiles_action');
+      addTearDown(() => root.deleteSync(recursive: true));
+      await useAppPaths(root);
+      final custom = Profile.normal(label: 'Custom');
+      final kept = Profile.normal(label: 'Kept');
+      final mocks = coreMocks();
+      when(() => mocks.api.clearEffect(any())).thenAnswer((_) async {});
+      Future<File> write(String path) async => File(path)
+        ..createSync(recursive: true)
+        ..writeAsStringSync('proxies: []');
+      final file = await write(await appPath.getProfilePath('${custom.id}'));
+      final source = await write(
+        await appPath.getProfileSourcePath('${custom.id}'),
+      );
+      final keptSource = await write(
+        await appPath.getProfileSourcePath('${kept.id}'),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          currentProfileIdProvider.overrideWithBuild((_, _) => kept.id),
+          profilesProvider.overrideWith(() => TestProfiles([custom, kept])),
+          coreHandlerProvider.overrideWithValue(mocks.controller),
+          setupActionProvider.overrideWith(_RecordingSetup.new),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(profilesActionProvider.notifier)
+          .deleteProfile(custom.id);
+
+      expect(file.existsSync(), isFalse);
+      expect(source.existsSync(), isFalse);
+      expect(keptSource.existsSync(), isTrue);
     });
 
     test('keeps edited profile data when remote update fails', () async {
@@ -332,26 +371,77 @@ void main() {
   group('CoreAction', () {
     test('reports a network change to the Core only while connected', () async {
       final mocks = coreMocks();
-      when(
-        () => mocks.api.updateNetwork(interfaceChanged: true),
-      ).thenAnswer((_) async {});
+      when(() => mocks.api.updateNetwork()).thenAnswer((_) async {});
       final container = ProviderContainer(
         overrides: [coreHandlerProvider.overrideWithValue(mocks.controller)],
       );
       addTearDown(container.dispose);
       final action = container.read(coreActionProvider.notifier);
 
-      await action.reportNetworkChange();
-      verifyNever(() => mocks.api.updateNetwork(interfaceChanged: true));
+      await action.reportNetworkChange('wired');
+      verifyNever(() => mocks.api.updateNetwork());
 
       container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
-      await action.reportNetworkChange();
-      verify(() => mocks.api.updateNetwork(interfaceChanged: true)).called(1);
+      await action.reportNetworkChange('wired');
+      verify(() => mocks.api.updateNetwork()).called(1);
 
-      when(
-        () => mocks.api.updateNetwork(interfaceChanged: true),
-      ).thenThrow(StateError('disconnected'));
-      await expectLater(action.reportNetworkChange(), completes);
+      when(() => mocks.api.updateNetwork()).thenThrow(StateError('gone'));
+      await expectLater(action.reportNetworkChange('wired'), completes);
+    });
+
+    group('closes connections', () {
+      Future<List<bool>> resets(List<String?> uplinks) async {
+        final mocks = coreMocks();
+        final sent = <bool>[];
+        when(
+          () => mocks.api.updateNetwork(
+            interfaceChanged: any(named: 'interfaceChanged'),
+          ),
+        ).thenAnswer((invocation) async {
+          sent.add(invocation.namedArguments[#interfaceChanged] as bool);
+        });
+        final container = ProviderContainer(
+          overrides: [coreHandlerProvider.overrideWithValue(mocks.controller)],
+        );
+        addTearDown(container.dispose);
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connected;
+        final action = container.read(coreActionProvider.notifier);
+        for (final uplink in uplinks) {
+          await action.reportNetworkChange(uplink);
+        }
+        return sent;
+      }
+
+      test('not for the first reading', () async {
+        expect(await resets(['0 en0']), [false]);
+        expect(await resets([null]), [false]);
+      });
+
+      test('not while the default uplink stays', () async {
+        expect(await resets(['0 en0', '0 en0', '0 en0']), [
+          false,
+          false,
+          false,
+        ]);
+      });
+
+      test('when the default uplink is another', () async {
+        expect(await resets(['0 en0', '0 ppp0', '0 ppp0', '0 en0']), [
+          false,
+          true,
+          false,
+          true,
+        ]);
+      });
+
+      test('once an uplink is back, not as it goes', () async {
+        expect(await resets(['0 en0', null, '0 en0']), [false, false, true]);
+      });
+
+      test('after a sleep that left the uplink as it was', () async {
+        expect(await resets(['0 en0', '1 en0', '1 en0']), [false, true, false]);
+      });
     });
 
     test('a core that fails to start keeps why for the stopped card', () async {
@@ -389,7 +479,7 @@ void main() {
             setupActionProvider.overrideWith(_BootSetup.new),
             updateActionProvider.overrideWith(_BootUpdate.new),
             resourcesActionProvider.overrideWith(_BootResources.new),
-            safeModeProvider.overrideWithValue(true),
+            isDeveloperBuildProvider.overrideWithValue(true),
           ],
         );
         addTearDown(container.dispose);

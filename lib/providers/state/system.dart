@@ -1,13 +1,5 @@
 part of '../state.dart';
 
-/// What every TUN switch shows: the saved setting, unless this run disabled it.
-@riverpod
-bool effectiveTun(Ref ref) =>
-    ref.watch(patchClashConfigProvider.select((state) => state.tun.enable)) &&
-    ref.watch(
-      tunAuthorizationStateProvider.select((state) => state is! TunDisabled),
-    );
-
 @riverpod
 ConfigPatch updateParams(Ref ref) {
   final authentication = ref.watch(
@@ -21,7 +13,7 @@ ConfigPatch updateParams(Ref ref) {
   final trafficStatistics = ref.watch(
     appSettingProvider.select((state) => state.trafficStatistics),
   );
-  final safeMode = ref.watch(safeModeProvider);
+  final developerBuild = ref.watch(isDeveloperBuildProvider);
   return ref.watch(
     patchClashConfigProvider.select(
       (state) => configPatchOf(
@@ -29,7 +21,7 @@ ConfigPatch updateParams(Ref ref) {
           state,
           trafficStatistics: trafficStatistics,
           tunAllowed: !tunDisabled,
-          safeMode: safeMode,
+          developerBuild: developerBuild,
         ),
         authentication: authentication.credentials,
         hostCredential: hostCredential,
@@ -104,7 +96,11 @@ TrayState trayState(Ref ref) {
   );
   final clashConfig = ref.watch(
     patchClashConfigProvider.select(
-      (state) => (mode: state.mode, mixedPort: state.mixedPort),
+      (state) => (
+        mode: state.mode,
+        mixedPort: state.mixedPort,
+        tunEnable: state.tun.enable,
+      ),
     ),
   );
   final appSetting = ref.watch(
@@ -119,7 +115,7 @@ TrayState trayState(Ref ref) {
   final groups = (trayPort?.listsGroups ?? false)
       ? ref.watch(currentGroupsStateProvider).value
       : const <Group>[];
-  final safeMode = ref.watch(safeModeProvider);
+  final developerBuild = ref.watch(isDeveloperBuildProvider);
   final suspended = ref.watch(suspendProvider);
   final hotKeys = _trayHotKeys(ref);
 
@@ -128,7 +124,10 @@ TrayState trayState(Ref ref) {
     port: clashConfig.mixedPort,
     autoLaunch: appSetting.autoLaunch,
     systemProxy: systemProxy,
-    tunEnable: ref.watch(effectiveTunProvider),
+    tunEnable: clashConfig.tunEnable,
+    tunActive: ref.watch(
+      updateParamsProvider.select((patch) => patch.tun?.enable ?? false),
+    ),
     isStart: isStart,
     suspended: isStart && suspended,
     groups: groups,
@@ -138,7 +137,7 @@ TrayState trayState(Ref ref) {
     },
     showTrayTitle: appSetting.showTrayTitle,
     monochromeTrayIcon: appSetting.monochromeTrayIcon,
-    safeMode: safeMode,
+    developerBuild: developerBuild,
     hotKeys: hotKeys,
   );
 }
@@ -258,27 +257,9 @@ HotKeyAction getHotKeyAction(Ref ref, HotAction hotAction) {
 }
 
 @riverpod
-SetupParams setupParams(Ref ref) {
-  final hostCredential = ref.watch(hostCredentialProvider);
-  final safeMode = ref.watch(safeModeProvider);
-  return SetupParams(
-    selectedMap: ref.watch(selectedMapProvider),
-    options: ref.watch(coreOptionsProvider),
-    host: ref.watch(
-      patchClashConfigProvider.select(
-        (config) => hostSettingsOf(
-          config,
-          credential: hostCredential,
-          safeMode: safeMode,
-        ).toJson(),
-      ),
-    ),
-  );
-}
-
-@riverpod
 SharedState sharedState(Ref ref) {
   ref.watch(loadedLocaleProvider);
+  final developerBuild = ref.watch(isDeveloperBuildProvider);
   final currentProfileName = ref.watch(
     currentProfileProvider.select((state) => state?.label ?? ''),
   );
@@ -302,10 +283,23 @@ SharedState sharedState(Ref ref) {
     stopText: currentAppLocalizations.stop,
     stopTip: currentAppLocalizations.stopTakeover(mode),
     startTip: currentAppLocalizations.startTakeover(mode),
-    setupParams: ref.watch(setupParamsProvider),
     vpnOptions: options,
     mitm: ref.watch(
       patchClashConfigProvider.select((config) => config.mitm.enable),
+    ),
+    externalController: ref.watch(
+      patchClashConfigProvider.select(
+        (config) => hostSettingsOf(
+          config,
+          credential: '',
+          developerBuild: developerBuild,
+        ).externalController,
+      ),
+    ),
+    externalControllerCors: ref.watch(
+      patchClashConfigProvider.select(
+        (config) => config.externalControllerCors,
+      ),
     ),
   );
 }
@@ -325,17 +319,20 @@ Future<List<String>> vpnRouteAddress(Ref ref) async {
     networkSettingProvider.select((state) => state.bypassPrivateRoute),
   );
   final network = await modules;
+  final edit = network.routeExcludeAddress;
+  final replacement = edit?.replacement;
   return routes
       .copyWith(
         routeAddress: routes.routeAddress.isEmpty
             ? const []
             : {...routes.routeAddress, ...network.routeAddress}.toList(),
-        routeExcludeAddress: {
-          ...routes.routeExcludeAddress,
-          ...?network.routeExcludeAddress?.values,
-        }.toList(),
+        routeExcludeAddress:
+            replacement ??
+            {...routes.routeExcludeAddress, ...?edit?.values}.toList(),
       )
-      .vpnRouteAddress(bypassPrivateRoute: bypassPrivateRoute);
+      .vpnRouteAddress(
+        bypassPrivateRoute: replacement == null && bypassPrivateRoute,
+      );
 }
 
 @Riverpod(keepAlive: true)
@@ -354,16 +351,16 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
     ),
   );
   final vpnSetting = ref.watch(vpnSettingProvider);
-  final safeMode = ref.watch(safeModeProvider);
+  final developerBuild = ref.watch(isDeveloperBuildProvider);
   final routeAddress = ref.watch(vpnRouteAddressProvider.future);
   final modules = ref.watch(mitmModuleNetworkProvider.future);
   final tun = clashConfig.tun;
-  final root = vpnSetting.enable && vpnSetting.rootTun && !safeMode;
+  final root = vpnSetting.enable && vpnSetting.rootTun && !developerBuild;
   final tailnet =
       root && ref.watch(tailscaleSettingProvider.select((s) => s.enable));
   final routes = await routeAddress;
   return VpnOptions(
-    enable: vpnSetting.enable && !safeMode,
+    enable: vpnSetting.enable && !developerBuild,
     rootTun: root,
     ebpfAcceleration: root ? vpnSetting.ebpfAcceleration : null,
     // VpnService.setHttpProxy cannot carry credentials, so an authenticated
@@ -372,10 +369,12 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
         !vpnSetting.rootTun &&
         vpnSetting.systemProxy &&
         !networkSetting.authenticated &&
-        !safeMode,
+        !developerBuild,
     port: clashConfig.mixedPort,
     ipv6: vpnSetting.ipv6,
     dnsHijacking: root || vpnSetting.dnsHijacking,
+    inet4Address: vpnSetting.inet4Address,
+    inet6Address: vpnSetting.inet6Address,
     accessControlProps: vpnSetting.accessControlProps,
     allowBypass: !root && vpnSetting.allowBypass,
     bypassDomain:

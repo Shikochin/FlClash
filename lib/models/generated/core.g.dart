@@ -6,19 +6,6 @@ part of '../core.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-_SetupParams _$SetupParamsFromJson(Map<String, dynamic> json) => _SetupParams(
-  selectedMap: Map<String, String>.from(json['selection'] as Map),
-  options: CoreOptions.fromJson(json['options'] as Map<String, dynamic>),
-  host: json['host'] as Map<String, dynamic>?,
-);
-
-Map<String, dynamic> _$SetupParamsToJson(_SetupParams instance) =>
-    <String, dynamic>{
-      'selection': instance.selectedMap,
-      'options': instance.options,
-      'host': ?instance.host,
-    };
-
 _CoreOptions _$CoreOptionsFromJson(Map<String, dynamic> json) => _CoreOptions(
   testUrl: json['testUrl'] as String,
   skipCertVerify: json['skipCertVerify'] as bool? ?? false,
@@ -33,29 +20,6 @@ Map<String, dynamic> _$CoreOptionsToJson(_CoreOptions instance) =>
       'skipCertVerify': instance.skipCertVerify,
       'delayTestTimeout': instance.delayTestTimeout,
       'mitmCapture': instance.mitmCapture,
-    };
-
-_ProfileBase _$ProfileBaseFromJson(Map<String, dynamic> json) => _ProfileBase(
-  config: json['config'] as Map<String, dynamic>,
-  digest: json['digest'] as String,
-  matchRules:
-      (json['matchRules'] as List<dynamic>?)
-          ?.map((e) => e as String)
-          .toList() ??
-      const [],
-  proxies: (json['proxies'] as num?)?.toInt() ?? 0,
-  proxyGroups: (json['proxyGroups'] as num?)?.toInt() ?? 0,
-  rules: (json['rules'] as num?)?.toInt() ?? 0,
-);
-
-Map<String, dynamic> _$ProfileBaseToJson(_ProfileBase instance) =>
-    <String, dynamic>{
-      'config': instance.config,
-      'digest': instance.digest,
-      'matchRules': instance.matchRules,
-      'proxies': instance.proxies,
-      'proxyGroups': instance.proxyGroups,
-      'rules': instance.rules,
     };
 
 _MitmCertificate _$MitmCertificateFromJson(Map<String, dynamic> json) =>
@@ -530,6 +494,8 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
   port: (json['port'] as num).toInt(),
   ipv6: json['ipv6'] as bool,
   dnsHijacking: json['dnsHijacking'] as bool,
+  inet4Address: json['inet4Address'] as String? ?? '',
+  inet6Address: json['inet6Address'] as String? ?? '',
   accessControlProps: AccessControlProps.fromJson(
     json['accessControlProps'] as Map<String, dynamic>,
   ),
@@ -553,6 +519,8 @@ Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
       'port': instance.port,
       'ipv6': instance.ipv6,
       'dnsHijacking': instance.dnsHijacking,
+      'inet4Address': instance.inet4Address,
+      'inet6Address': instance.inet6Address,
       'accessControlProps': instance.accessControlProps,
       'allowBypass': instance.allowBypass,
       'systemProxy': instance.systemProxy,

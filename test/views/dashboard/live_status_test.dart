@@ -1408,8 +1408,8 @@ void main() {
         overrides: [
           profilesProvider.overrideWith(() => TestProfiles([_profile])),
           for (final id in [1, 2])
-            mitmModuleContentProvider(id).overrideWith(
-              (ref) async =>
+            mitmModuleContentProvider(id).overrideWithBuild(
+              (ref, _) async =>
                   moduleDetails('', moduleRead(declaredScripts: const [1])),
             ),
         ],
@@ -1649,12 +1649,12 @@ void main() {
 
   testWidgets('centers the front card where an alert sits', (tester) async {
     container.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
-    await pumpButton(tester);
+    await pumpButton(tester, size: const Size(600, 900));
     await open(tester);
 
     expect(
       tester.getCenter(find.byKey(const ValueKey<Object>(CoreLiveStatus)).last),
-      const Offset(400, 450),
+      const Offset(300, 450),
     );
   });
 
